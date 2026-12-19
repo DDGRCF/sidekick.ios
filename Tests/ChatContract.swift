@@ -32,15 +32,23 @@ struct ChatContract {
         precondition(ReasoningScale(levels: []).value(at: 0.5) == nil)
         precondition(ReasoningScale(levels: ["auto"]).value(at: 1) == "auto")
         precondition(ReasoningScale.label("vendor") == "vendor")
-        precondition(scale.dragPosition(selected: "medium", start: 184, location: 184, width: 328, height: 56) == 0.5)
-        precondition(scale.dragPosition(selected: "medium", start: 184, location: 320, width: 328, height: 56) == 1)
-        precondition(scale.dragPosition(selected: "medium", start: 0, location: 0, width: 328, height: 56) == 0)
+        precondition(scale.dragPosition(selected: "medium", start: 171, location: 171, width: 328) == 0.5)
+        precondition(scale.dragPosition(selected: "medium", start: 171, location: 317, width: 328) == 1)
+        precondition(scale.dragPosition(selected: "medium", start: 0, location: 0, width: 328) == 0)
+        precondition(scale.dragPosition(selected: "low", start: 164, location: 164, width: 328) == 0.5)
+        let extended = ReasoningScale(levels: ["off", "low", "medium", "high"])
+        precondition(extended.colorPosition(of: "off") == nil && extended.colorPosition(of: "low") == 0)
+        precondition(extended.colorPosition(of: "medium") == 0.5 && extended.colorPosition(of: "high") == 1)
+        precondition(ReasoningScale(levels: ["off", "auto"]).colorPosition(of: "auto") == 0.5)
         let options = SessionOptions(config: [
-            "model": "a", "context_usage": ["percent": -1],
+            "model": "a", "available_thinking_levels": ["medium"], "context_usage": ["percent": -1],
             "available_models": [["id": "a", "thinking_levels": ["low","high","high"]] as Fields],
             "quota": ["plan": "basic", "updated_unix_ms": "123"]])
         precondition(options.contextPercent == nil && options.levels == ["low", "high"])
         precondition(options.selected(options.models[0]))
+        var switched = options.config
+        switched["model"] = "b"
+        precondition(SessionOptions(config: switched).levels == ["medium"])
         precondition(options.quota(cached: ["updated_unix_ms": "120"]).string("plan") == "basic")
         precondition(options.quota(cached: ["updated_unix_ms": "124", "plan": "pro"]).string("plan") == "pro")
         let windows = QuotaWindow.windows(["windows": [["label":"5h", "resets_at_unix_sec":"1200"] as Fields,

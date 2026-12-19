@@ -120,6 +120,7 @@ struct ChatMenu: View {
 
 struct RemoteComposer: View {
     @Bindable var chat: RemoteChat
+    @Environment(\.colorScheme) private var scheme
     let space: RemoteWorkspace
     let editing: FocusState<Bool>.Binding
     let jump: (String) -> Void
@@ -261,7 +262,9 @@ struct RemoteComposer: View {
             HStack(spacing: 6) {
                 Text(verbatim: chat.config.string("model")).fontWeight(.medium).truncationMode(.middle)
                 if !level.isEmpty {
-                    Text(verbatim: ReasoningScale.label(level)).foregroundStyle(SidekickStyle.accent)
+                    Text(verbatim: ReasoningScale.label(level))
+                        .foregroundStyle(ReasoningPalette(scheme: scheme, scale: ReasoningScale(levels: options.levels),
+                                                          level: level).accent)
                 }
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer(minLength: 4)

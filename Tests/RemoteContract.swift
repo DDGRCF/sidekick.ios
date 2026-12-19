@@ -22,6 +22,7 @@ import Foundation
             sentText = body.string("text")
             if failInput { throw LinkError.timeout }
         case "respond_runtime_request":
+            precondition(body.object("approval").string("feedback") == "暂缓")
             precondition(body.string("request_id") == "fresh" && body.object("approval").string("decision") == "deny")
         case "unsubscribe": break
         default: fatalError("Unexpected call \(kind)")
@@ -77,10 +78,17 @@ import Foundation
         chat.reply(to: "expired", response: ["approval": ["decision": "deny"]])
         while chat.busy { await Task.yield() }
         precondition(!next.calls.contains("respond_runtime_request"))
-        next.event?(["session_id": "s", "event_seq": "4", "runtime_request": ["request_id": "fresh"]])
-        chat.reply(to: "fresh", response: ["approval": ["decision": "deny"]])
+        chat.draft = "未发送，保留"
+        next.event?(["session_id": "s", "event_seq": "4", "runtime_request": ["request_id": "question", "kind": 2]])
+        chat.panel = .request
+        next.event?(["session_id": "s", "event_seq": "5", "runtime_request": ["request_id": "fresh", "kind": 1]])
+        precondition(chat.panel == .request && chat.requests.count == 2)
+        next.event?(["session_id": "s", "event_seq": "6", "runtime_request": ["request_id": "question", "kind": 2, "resolved": true]])
+        precondition(chat.panel == nil && chat.requests.count == 1)
+        for _ in 0..<2 { chat.reply(to: "fresh", response: ["approval": ["decision": "deny", "feedback": "暂缓"]]) }
         while chat.busy { await Task.yield() }
-        precondition(next.calls.last == "respond_runtime_request" && chat.requests.isEmpty)
+        precondition(next.calls.filter { $0 == "respond_runtime_request" }.count == 1 && chat.requests.isEmpty)
+        precondition(chat.draft == "未发送，保留" && chat.panel == nil)
         chat.leave()
         let readOnly = RemoteChat(entry: RemoteEntry(row, history: true), link: next)
         await readOnly.load(next)

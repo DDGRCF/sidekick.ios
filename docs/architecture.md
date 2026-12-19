@@ -2,7 +2,7 @@
 
 ## 2026-12-19 工具链升级
 
-最低系统从 iOS / iPadOS 17 提高到 26.0，两类设备共用一个应用目标。系统导航栏与侧栏采用原生 Liquid Glass，底部草稿编辑区使用 SwiftUI 的 glassEffect。消息正文使用普通背景，避免叠加材质影响阅读。旧系统不能安装升级后的 IPA，免费自签也不会改变最低版本要求。
+最低系统从 iOS / iPadOS 17 提高到 26.0，两类设备共用一个应用目标。系统导航栏与侧栏采用原生 Liquid Glass，底部草稿编辑区使用 ComposerSurface。消息正文使用普通背景，避免叠加材质影响阅读。旧系统不能安装升级后的 IPA，免费自签也不会改变最低版本要求。
 
 构建基线为 [Xcode 27.3 (27C47)](https://developer.apple.com/news/releases/release-20261214h/) 和 [Swift 6.4.4](https://forums.swift.org/t/announcing-swift-6-4-4/91745)。工程中 SWIFT_VERSION 保持 6.0，表示 Swift 6 语言模式。编译器随 Xcode 选择，部署版本与 SDK 版本独立。
 
@@ -25,6 +25,14 @@ RemoteChat 对实时消息和历史页按序号合并。订阅前挂接事件处
 ## 0.8 本地记录
 
 DeviceLibrary 使用系统 SQLite3。按中继、用户与手机登记标识划分目录，设置 iOS 完整文件保护并排除备份。聊天草稿延迟 300 毫秒写入，清空、切换会话、断线和窗口转为非活动时立即提交待写内容。终端输入和引用不写数据库。用户可保存当前加载的会话快照，列表仅读取摘要，打开时才解码消息。离线副本不参与远程游标计算。退出账号会关闭并删除对应目录，已失效的存储对象拒绝后续写入。
+
+## 推理路径和选型
+
+**远程对话**　RemoteChat 通过 ChatChannel 发送 input，工作站上的 Agent 按自身配置调用模型，iOS 接收流式回复。ChatTools 将所选模型或档位写入 set_session_config，最终显示服务端返回的 session_config。滑杆传递 thinking_level，不调节设备的算力。切换后按当前模型的 thinking_levels 更新档位，缺省时使用 available_thinking_levels。没有可选项时不猜测能力。模型实际部署在本地还是云端取决于工作站配置。
+
+**本机辅助任务（待实现）**　iOS 0.16 没有内置大语言模型。建议先用 [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels) 的 SystemLanguageModel 做可选的短标题和摘要。按[可用性检查](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)判断设备、地区、模型就绪状态以及语言支持。不可用时保留原标题和原文，不自动把本机内容转给远程服务。支持安装本应用的设备中，只有部分满足 [Apple 智能条件](https://support.apple.com/zh-cn/121115)。
+
+需要自选离线权重时，再验证 [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm)。使用同一批合成中文对话和代码片段，对比事实准确率、遗漏和臆造、首字与完整摘要耗时、峰值内存、耗电及热状态。至少覆盖目标 iPhone 和 iPad，区分首次加载和重复运行。未完成真机对比前，不对引擎速度和质量排名。
 
 ## 技术栈
 

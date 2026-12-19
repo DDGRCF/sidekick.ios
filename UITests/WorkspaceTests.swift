@@ -92,13 +92,19 @@ final class WorkspaceTests: XCTestCase {
         let slider = app.descendants(matching: .any)["reasoningSlider"].firstMatch
         XCTAssertTrue(slider.waitForExistence(timeout: 12))
         capture("ModelSettings")
+        let low = app.buttons["reasoning-low"].firstMatch
+        XCTAssertTrue(low.waitForExistence(timeout: 10))
+        low.tap()
+        let light = NSPredicate(format: "value == %@", "轻量")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "reasoningSlider")
+            .matching(light).firstMatch.waitForExistence(timeout: 10))
         picker.tap()
         let fast = app.buttons["model-fast"].firstMatch
         XCTAssertTrue(fast.waitForExistence(timeout: 12))
         fast.tap()
         XCTAssertTrue(slider.waitForExistence(timeout: 12))
-        let origin = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.33))
-        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.33))
+        let origin = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.50))
+        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.50))
         origin.press(forDuration: 0.2, thenDragTo: end)
         capture("HighReasoning")
         app.buttons["closeTools"].firstMatch.tap()

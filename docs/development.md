@@ -91,6 +91,10 @@ Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，�
 
 协议变更先更新固定的 proto 来源、提交号、校验值和向量，再实现 Rust 处理、Swift 映射和页面呈现。用 Linux 测试验证分块、错误密钥和断线重放，用 macOS 验证两种目标架构的链接与行为。
 
+## 模型档位
+
+SessionOptions 选择当前模型的档位。ReasoningScale 负责顺序、落点、颜色位置和读屏值。ReasoningControl 处理手势与档位按钮，ReasoningTrack 绘制轨道和滑块。拖动预览留在视图内，提交统一走 ChatTools。测试同时检查模型专属档位、切换后的回退、点击标签和拖动后工作站回传的值。
+
 ## 提交前验证
 
 1. 界面变更覆盖 iPhone 和 iPad，检查紧凑宽度、分屏、动态字体与深浅色。测试使用稳定的 accessibilityIdentifier，不依赖翻译文本或固定睡眠。
