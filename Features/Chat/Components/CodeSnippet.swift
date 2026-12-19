@@ -10,9 +10,10 @@ struct CodeSnippet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .foregroundStyle(.mint)
+                    .foregroundStyle(.white.opacity(0.68))
+                    .padding(.trailing, 8)
                 Text(AttributedString(filename).marking(query))
                     .font(.footnote.monospaced().weight(.medium))
                 Spacer(minLength: 0)
@@ -44,7 +45,8 @@ struct CodeSnippet: View {
                     if phase == .active { checkClipboard() }
                 }
             }
-            .padding(.leading, 16)
+            .font(.system(size: 15, weight: .medium))
+            .padding(.leading, 14)
             .padding(.trailing, 4)
             .background(.white.opacity(0.06))
             ScrollView(.horizontal) {
@@ -53,7 +55,7 @@ struct CodeSnippet: View {
         }
         .foregroundStyle(.white)
         .background(SidekickStyle.editor)
-        .clipShape(.rect(cornerRadius: 16))
+        .clipShape(.rect(cornerRadius: 12))
         .sheet(isPresented: $expanded) {
             NavigationStack {
                 ScrollView([.vertical, .horizontal]) {
@@ -96,9 +98,9 @@ struct CodeSnippet: View {
         .lineSpacing(5)
     }
 
-    // Only the sample snippets use this palette. Copy always uses the original source.
     private var highlighted: AttributedString {
         var result = AttributedString(code)
+        guard code.utf8.count < 32_768 else { return result }
         let tokens = ["struct", "private", "var", "some", "enum", "case", "SELECT", "FROM",
                       "WHERE", "ORDER", "LIMIT", "AND", "DESC", "BY", "git"]
         for match in code.matches(of: /"[^"\n]*"|@?\w+/) {

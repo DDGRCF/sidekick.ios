@@ -32,6 +32,7 @@ struct DeviceSession: Codable, Sendable {
     let origin: URL
     let privateKey: Data
     var tokens: RelayTokens
+    var pins: [String: Data]?
 }
 
 struct Station: Decodable, Identifiable, Sendable {

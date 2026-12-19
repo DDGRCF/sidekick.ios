@@ -1,15 +1,19 @@
 import Foundation
 
 struct ChatMessage: Identifiable, Sendable {
-    enum Role: Sendable { case user, assistant }
+    enum Role: Sendable { case user, assistant, system, tool }
 
     enum Block: Sendable {
         case text(String)
+        case detail(title: String, content: String)
+        case media(id: String, name: String, hash: Data)
         case code(filename: String, source: String)
 
         var markdown: String {
             switch self {
             case .text(let text): text
+            case .detail(let title, let content): title + "\n" + content
+            case .media(_, let name, _): name
             case let .code(filename, source):
                 filename + "\n```\n" + source + "\n```"
             }
@@ -40,7 +44,7 @@ struct ChatMessage: Identifiable, Sendable {
         return messages.reversed().compactMap { message in
             let hit = message.blocks.contains { block in
                 switch block {
-                case .text(let text): text.localizedCaseInsensitiveContains(term)
+                case .text, .media, .detail: block.markdown.localizedCaseInsensitiveContains(term)
                 case let .code(filename, source):
                     filename.localizedCaseInsensitiveContains(term) || source.localizedCaseInsensitiveContains(term)
                 }

@@ -23,7 +23,7 @@ struct LoginAttempt {
     }
 }
 
-private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+final class RejectRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
@@ -147,5 +147,63 @@ struct RelayClient: Sendable {
 
     func logout(_ tokens: RelayTokens) async throws {
         _ = try await request("auth/logout", ["refresh_token": tokens.refresh_token])
+    }
+}
+
+struct Enrollment: Sendable {
+    let code: String
+    let id: String
+    let key: Data?
+    let secret: Data
+
+    init(payload: String, password: String, origin: URL) throws {
+        let value = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        let psk: String
+        if value.hasPrefix("{") {
+            struct QR: Decodable {
+                let v: Int
+                let relay, eid, pk, psk: String
+            }
+            guard let qr = try? JSONDecoder().decode(QR.self, from: Data(value.utf8)),
+                  qr.v == 1, !qr.eid.isEmpty, let pin = Data(base64Encoded: qr.pk), pin.count == 32,
+                  var relay = URLComponents(string: qr.relay) else { throw RelayFailure.invalidData }
+            if relay.scheme == "wss" { relay.scheme = "https" }
+            if relay.path == "/ws/device" { relay.path = "" }
+            guard let url = relay.string, try RelayClient(url).origin == origin else { throw RelayFailure.origin }
+            key = pin
+            id = qr.eid
+            code = ""
+            psk = qr.psk
+        } else {
+            guard value.utf8.count == 6, value.utf8.allSatisfy({ (48...57).contains($0) })
+            else { throw RelayFailure.invalidCode }
+            key = nil
+            id = ""
+            code = value
+            psk = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let bytes = Data(base64Encoded: psk), bytes.count == 32 else { throw RelayFailure.invalidData }
+        secret = bytes
+    }
+}
+
+extension RelayClient {
+    func approve(_ enrollment: Enrollment, device: DeviceSession) async throws -> (Station, Data) {
+        struct Approval: Decodable {
+            let ok: Bool
+            let bridge_device_id, bridge_name, bridge_pubkey: String
+        }
+        guard origin == device.origin, let phone = device.tokens.device_id else { throw RelayFailure.origin }
+        let (data, _) = try await request("devices/enroll/approve",
+            ["enroll_id": enrollment.id, "user_code": enrollment.code, "device_id": phone],
+            bearer: device.tokens.access_token)
+        let reply = try decode(Approval.self, data)
+        guard reply.ok, UUID(uuidString: reply.bridge_device_id) != nil,
+              let key = Data(base64Encoded: reply.bridge_pubkey), key.count == 32,
+              enrollment.key == nil || enrollment.key == key,
+              device.pins?[reply.bridge_device_id].map({ $0 == key }) ?? true
+        else { throw RelayFailure.invalidData }
+        return (Station(id: reply.bridge_device_id, kind: "bridge", name: reply.bridge_name,
+                        online: true, revoked_at: nil), key)
     }
 }

@@ -3,53 +3,94 @@ import SwiftUI
 struct StationsView: View {
     let account: AccountModel
     @State private var confirmLogout = false
+    @State private var pairing = false
+    @State private var enrollment: Enrollment?
+    @State private var workspace: RemoteWorkspace?
+    @State private var busy = false
+    @State private var error: String?
 
     var body: some View {
         List {
-            Section {
-                Label(account.address, systemImage: "lock")
-                    .font(.footnote.monospaced()).foregroundStyle(.secondary)
-                if let message = account.error {
-                    Text(message).foregroundStyle(.red)
-                    Button("重新加载") { Task { await account.reload() } }
-                }
-                if account.busy { ProgressView() }
+            if let message = error ?? account.error {
+                Text(message).foregroundStyle(.red)
             }
-            if let stations = account.stations {
-                Section {
-                    if stations.isEmpty {
-                        ContentUnavailableView("暂无工作站", systemImage: "desktopcomputer",
-                                               description: Text("请确认 Bridge 与当前账号关联。"))
-                    }
-                    ForEach(stations) { station in
-                        HStack(spacing: 12) {
-                            Image(systemName: "desktopcomputer").foregroundStyle(.secondary)
-                            Text(station.name).font(.headline)
-                            Spacer()
-                            Label(station.online ? "在线" : "离线", systemImage: "circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(station.online ? Color.green : Color.secondary)
-                        }
-                        .padding(.vertical, 8)
-                    }
-                } header: {
-                    Text("工作站 · " + String(stations.count))
-                } footer: {
-                    Text("下拉刷新中继状态。当前仅查看设备，尚未连接远程会话。")
+            Section {
+                if account.busy || busy {
+                    ProgressView(busy ? "正在验证工作站…" : "正在刷新…")
                 }
+                ForEach(account.stations ?? []) { station in
+                    let paired = account.session?.pins?[station.id] != nil
+                    Button {
+                        if paired { Task { await connect(station) } } else { pairing = true }
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "desktopcomputer").font(.title3)
+                            Text(station.name).font(.body.weight(.medium))
+                            Spacer()
+                            Circle().fill(station.online ? Color.green : Color.secondary).frame(width: 6, height: 6)
+                            Text(!paired ? "配对" : station.online ? "在线" : "离线")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button("配对工作站", systemImage: "qrcode.viewfinder") { pairing = true }
+                    .frame(minHeight: 44)
+            } footer: {
+                Label(account.address, systemImage: "lock").font(.footnote.monospaced())
             }
         }
         .navigationTitle("工作站")
-        .refreshable { await account.reload() }
+        .disabled(busy || account.busy)
+        .refreshable { if !busy { await account.reload() } }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right") { confirmLogout = true }
-                    .disabled(account.busy)
-                    .confirmationDialog("退出并移除本机登录凭据？", isPresented: $confirmLogout, titleVisibility: .visible) {
-                        Button("退出登录", role: .destructive) { Task { await account.logout() } }
-                        Button("取消", role: .cancel) {}
+                Menu("账号", systemImage: "person.crop.circle") {
+                    Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        confirmLogout = true
                     }
+                }.disabled(account.busy || busy)
             }
+        }
+        .confirmationDialog("退出并移除本机登录凭据和配对记录？", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("退出登录", role: .destructive) { Task { await account.logout() } }
+        }
+        .sheet(isPresented: $pairing, onDismiss: {
+            if let submission = enrollment {
+                enrollment = nil
+                Task { await connect(nil, submission) }
+            }
+        }) {
+            if let origin = account.session?.origin {
+                PairStation(origin: origin) { enrollment = $0 }
+            }
+        }
+        .fullScreenCover(item: $workspace) { space in
+            RemoteWorkspaceView(space: space).onDisappear { space.close() }
+        }
+    }
+
+    private func connect(_ known: Station?, _ enrollment: Enrollment? = nil) async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let device = try await account.credentials()
+            let station: Station
+            let pin: Data
+            if let enrollment {
+                (station, pin) = try await RelayClient(device.origin.absoluteString).approve(enrollment, device: device)
+            } else if let known, let key = device.pins?[known.id] {
+                station = known
+                pin = key
+            } else { throw LinkError.handshake }
+            let space = RemoteWorkspace(account: account, station: station)
+            try await space.open(device: device, pin: pin, secret: enrollment?.secret)
+            workspace = space
+        } catch {
+            self.error = error is WireFailure ? LinkError.handshake.localizedDescription : error.localizedDescription
         }
     }
 }

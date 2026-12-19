@@ -37,7 +37,8 @@ struct DraftComposer: View {
                 .padding(.leading, 12)
             }
             HStack(spacing: 8) {
-                Image(systemName: "square.and.pencil")
+                Image(systemName: "pencil")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(SidekickStyle.accent)
                 TextField("写下草稿", text: $draft, prompt: Text("写下草稿").foregroundColor(.secondary), axis: .vertical)
                     .focused(editing)
@@ -64,7 +65,7 @@ struct DraftComposer: View {
             .frame(minHeight: 48)
             .padding(.horizontal, 16)
             .glassEffect(.regular, in: .rect(cornerRadius: 24))
-            Text(draft.isEmpty ? "本地演示 · 草稿不会发送" : "已保存在本机 · 不会发送")
+            Text(draft.isEmpty ? "离线草稿 · 不会发送" : "已保存在本机 · 不会发送")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)

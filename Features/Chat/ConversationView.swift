@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct ConversationView: View {
-    let session: DemoSession
+    let session: DemoSession?
+    let remote: RemoteChat?
+    let space: RemoteWorkspace?
+    @State private var follow = true
+    private var messages: [ChatMessage] { remote?.timeline.messages ?? session?.messages ?? [] }
     @Environment(\.horizontalSizeClass) private var width
     @AppStorage private var quoteID: String
     @State private var searching = false
@@ -11,8 +15,17 @@ struct ConversationView: View {
     @FocusState private var editing: Bool
 
     init(session: DemoSession) {
+        remote = nil
+        space = nil
         self.session = session
         _quoteID = AppStorage(wrappedValue: "", session.draftKey + ".quote")
+    }
+
+    init(remote: RemoteChat, space: RemoteWorkspace) {
+        self.remote = remote
+        self.space = space
+        session = nil
+        _quoteID = AppStorage(wrappedValue: "", "demo.unused")
     }
 
     private var currentHit: String? {
@@ -22,13 +35,22 @@ struct ConversationView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    Text(session.title)
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    if let remote {
+                        TranscriptHeader(chat: remote)
+                    } else if let session {
+                        Text(session.title)
                         .font(.title.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    ForEach(session.messages) { message in
+                    }
+                    ForEach(messages) { message in
                         messageView(message)
                             .id(message.id)
+                    }
+                    if let remote {
+                        StreamingReply(chat: remote)
+                        Color.clear.frame(height: 1).id("tail")
+                            .onScrollVisibilityChange { follow = $0 }
                     }
                 }
                 .padding(.horizontal, width == .regular ? 32 : 20)
@@ -37,7 +59,7 @@ struct ConversationView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("本地演示")
+            .navigationTitle(remote?.entry.label ?? "本地演示")
             .navigationBarTitleDisplayMode(.inline)
             .background(SidekickStyle.paper)
             .toolbar {
@@ -50,6 +72,11 @@ struct ConversationView: View {
                     .accessibilityIdentifier("searchMessages")
                 }
             }
+            .toolbar {
+                if let remote, let space {
+                    ToolbarItem(placement: .primaryAction) { ChatMenu(chat: remote, space: space) }
+                }
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if searching {
                     ConversationSearch(query: $query, position: $position, count: hits.count) {
@@ -59,7 +86,12 @@ struct ConversationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !searching {
+                if let remote, let space, !searching {
+                    RemoteComposer(chat: remote, space: space, editing: $editing) { id in
+                        editing = false
+                        proxy.scrollTo(id, anchor: .top)
+                    }
+                } else if let session, !searching {
                     DraftComposer(session: session, editing: $editing,
                                   quote: session.messages.first { $0.id == quoteID },
                                   removeQuote: { quoteID = "" },
@@ -68,7 +100,24 @@ struct ConversationView: View {
             }
             .onChange(of: query) { _, text in
                 position = 0
-                hits = ChatMessage.results(in: session.messages, query: text)
+                hits = ChatMessage.results(in: messages, query: text)
+            }
+            .onChange(of: remote?.timeline.revision) { previous, value in
+                if searching {
+                    position = 0
+                    hits = ChatMessage.results(in: messages, query: query)
+                } else if follow || previous == 0 {
+                    proxy.scrollTo("tail", anchor: .bottom)
+                }
+            }
+            .onChange(of: remote?.timeline.streaming.number("revision")) { _, _ in
+                if follow && !searching { proxy.scrollTo("tail", anchor: .bottom) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if remote != nil && !follow && !searching {
+                    Button("回到最新", systemImage: "arrow.down") { proxy.scrollTo("tail", anchor: .bottom) }
+                        .labelStyle(.iconOnly).buttonStyle(MessageButtonStyle()).glassEffect().padding(.trailing, 12)
+                }
             }
             .onChange(of: currentHit) { _, id in
                 if let id { proxy.scrollTo(id, anchor: .top) }
@@ -78,33 +127,73 @@ struct ConversationView: View {
 
     private func messageView(_ message: ChatMessage) -> some View {
         let term = message.id == currentHit ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        return VStack(alignment: .leading, spacing: 12) {
-            if message.role == .assistant {
+        let user = message.role == .user
+        let quotable = remote?.canWrite ?? true
+        return VStack(alignment: .leading, spacing: 8) {
+            if !user {
                 HStack(spacing: 8) {
-                    TerminalMark()
-                    Text("Sidekick").font(.headline)
-                    Rectangle().fill(.quaternary).frame(height: 1).padding(.leading, 4)
+                    if message.role == .assistant { TerminalMark(size: 20) }
+                    Text(author(message.role)).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if quotable { MessageActions(message: message) { reply(message) } }
                 }
+                .padding(.vertical, -5)
             }
-            ForEach(Array(message.blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .text(let text):
-                    Text(AttributedString(text).marking(term))
-                        .foregroundStyle(message.role == .user ? Color.secondary : Color.primary)
-                        .lineSpacing(5)
-                        .textSelection(.enabled)
-                case let .code(filename, source):
-                    CodeSnippet(filename: filename, code: source, query: term)
+            HStack(alignment: .top, spacing: 4) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(message.blocks.enumerated()), id: \.offset) { _, block in
+                        content(block, term: term)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if user && quotable {
+                    MessageActions(message: message) { reply(message) }.padding(.top, -10)
                 }
-            }
-            MessageActions(message: message) {
-                searching = false
-                query = ""
-                quoteID = message.id
-                editing = true
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, user ? 16 : 0)
+        .padding(.trailing, user ? 4 : 0)
+        .padding(.vertical, user ? 14 : 0)
+        .background(.primary.opacity(user ? 0.045 : 0), in: .rect(cornerRadius: 15))
+        .contentShape(Rectangle())
+        .contextMenu {
+            if quotable { Button("引用", systemImage: "arrowshape.turn.up.left") { reply(message) } }
+            Button("复制全文", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.markdown }
+            ShareLink(item: message.markdown) { Label("分享消息", systemImage: "square.and.arrow.up") }
+        }
+    }
+
+    private func author(_ role: ChatMessage.Role) -> String {
+        switch role {
+        case .user: "我"
+        case .assistant: remote?.entry.tool ?? "Sidekick"
+        case .system: "系统"
+        case .tool: "工具"
+        }
+    }
+
+    private func reply(_ message: ChatMessage) {
+        searching = false
+        query = ""
+        if let remote { remote.quote = message } else { quoteID = message.id }
+        editing = true
+    }
+
+    @ViewBuilder private func content(_ block: ChatMessage.Block, term: String) -> some View {
+        switch block {
+        case .text(let text):
+            let rich = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+            Text((rich ?? AttributedString(text)).marking(term)).lineSpacing(5).textSelection(.enabled)
+        case let .code(filename, source):
+            CodeSnippet(filename: filename, code: source, query: term)
+        case let .detail(title, content):
+            DisclosureGroup(title) {
+                Text(AttributedString(content).marking(term)).font(.footnote.monospaced())
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }.font(.subheadline).foregroundStyle(.secondary)
+        case let .media(id, name, hash):
+            Button(name, systemImage: "paperclip") { remote?.download(id, name: name, expected: hash) }
+                .disabled(id.isEmpty || remote?.busy != false)
+        }
     }
 }
 

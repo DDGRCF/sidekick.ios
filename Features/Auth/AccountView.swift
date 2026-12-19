@@ -16,7 +16,7 @@ struct AccountView: View {
             default:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        TerminalMark(size: 52)
+                        TerminalMark(size: 44)
                         switch account.screen {
                         case .login:
                             login
@@ -57,7 +57,7 @@ struct AccountView: View {
     @ViewBuilder private var login: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sidekick").font(.largeTitle.bold())
-            Text("连接工作站，查看哪些设备在线。")
+            Text("在这里继续工作站上的对话。")
                 .foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: 8) {
@@ -68,7 +68,7 @@ struct AccountView: View {
                 .autocorrectionDisabled()
                 .font(.body.monospaced())
                 .padding(16)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 16))
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
                 .accessibilityIdentifier("relayAddress")
             Text("仅使用受信任的中继。登录后会在该账号下登记这台设备。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -81,8 +81,8 @@ struct AccountView: View {
                     }
                 }
             } label: {
-                Label("通过 GitHub 登录", systemImage: "arrow.up.forward.circle")
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                Text("通过 GitHub 登录").font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("githubLogin")

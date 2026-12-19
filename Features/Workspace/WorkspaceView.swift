@@ -69,7 +69,7 @@ struct WorkspaceView: View {
                 }
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
-                        TerminalMark(size: 24)
+                        TerminalMark(size: 21)
                         Text(showArchived ? "已归档" : "Sidekick")
                             .font(.headline)
                     }
@@ -94,8 +94,8 @@ struct WorkspaceView: View {
                     .id(session.id)
                     .toolbar {
                         ToolbarItemGroup(placement: .primaryAction) {
-                            pinButton(session)
                             Menu {
+                                pinButton(session)
                                 archiveButton(session)
                                 copyIDButton(session)
                             } label: {

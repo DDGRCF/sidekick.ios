@@ -63,12 +63,12 @@ final class WorkspaceTests: XCTestCase {
     @MainActor
     func testRejectsInsecureRelay() {
         let app = XCUIApplication()
+        app.launchArguments.append("-test-invalid-origin")
         app.launch()
         let address = app.textFields["relayAddress"]
         XCTAssertTrue(address.waitForExistence(timeout: 12))
         capture("Login")
-        address.tap()
-        address.typeText("/test")
+        XCTAssertEqual(address.value as? String, "http://relay.invalid")
         app.buttons["githubLogin"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["loginError"].firstMatch
             .waitForExistence(timeout: 6))

@@ -1,0 +1,66 @@
+import SwiftUI
+
+struct FileBrowser: View {
+    let chat: RemoteChat
+    let path: String
+    let directory: Bool
+    let attach: (String) -> Void
+    @State private var rows: [Fields] = []
+    @State private var bytes = Data()
+    @State private var more = false
+    @State private var loading = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let error { Text(error).foregroundStyle(.red) }
+            if loading { ProgressView() }
+            if directory {
+                ForEach(rows.indices, id: \.self) { i in
+                    let name = rows[i].string("name")
+                    let child = path.isEmpty ? name : path + "/" + name
+                    let folder = rows[i].flag("is_dir")
+                    NavigationLink {
+                        FileBrowser(chat: chat, path: child, directory: folder, attach: attach)
+                    } label: {
+                        Label(name, systemImage: folder ? "folder" : "doc")
+                    }
+                }
+            } else {
+                Button("引用文件", systemImage: "at") { attach(path) }
+                if !bytes.isEmpty {
+                    CodeSnippet(filename: (path as NSString).lastPathComponent, code: String(decoding: bytes, as: UTF8.self),
+                                query: "")
+                }
+                if more { Button("加载更多") { Task { await read() } }.disabled(loading) }
+            }
+        }
+        .navigationTitle(path.isEmpty ? "工作区" : (path as NSString).lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if bytes.isEmpty && rows.isEmpty { await read() } }
+    }
+
+    private func read() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            var fields: Fields = ["session_id": chat.entry.sessionID, "cwd": chat.entry.cwd, "rel_path": path]
+            if directory {
+                let response = try await chat.link.call("list_dir", fields, "list_dir_resp")
+                rows = response.rows("entries")
+                if response.flag("truncated") { error = "仅显示部分目录项，请使用搜索。" }
+            } else {
+                fields["offset"] = String(bytes.count)
+                fields["limit"] = 32 * 1024
+                let page = try await chat.link.call("read_file", fields, "read_file_resp")
+                guard !page.flag("is_binary") else { throw LinkError.rejected("仅支持预览文本文件。") }
+                guard let data = page.bytes("data"), bytes.count + data.count == page.number("next_offset")
+                else { throw LinkError.invalid }
+                bytes.append(data)
+                more = !page.flag("eof") && !data.isEmpty && bytes.count < 256 * 1024
+                if !more && !page.flag("eof") { error = "已达到文本预览上限。" }
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+}

@@ -23,6 +23,12 @@ final class AccountModel {
     func restore() async {
         guard !restored else { return }
         restored = true
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-test-invalid-origin") {
+            address = "http://relay.invalid"
+            return
+        }
+        #endif
         await perform {
             guard let saved = try vault.read() else { return }
             address = saved.origin.absoluteString
@@ -97,6 +103,28 @@ final class AccountModel {
         try vault.save(device)
         session = device
         stations = try await client.stations(device)
+    }
+
+    func credentials() async throws -> DeviceSession {
+        guard !busy, let current = session else { throw RelayFailure.expired }
+        if current.tokens.expires_at_ms <= Int64(Date.now.timeIntervalSince1970 * 1000) + 60_000 {
+            await reload()
+        }
+        guard let device = session, device.tokens.device_id == current.tokens.device_id,
+              device.tokens.expires_at_ms > Int64(Date.now.timeIntervalSince1970 * 1000)
+        else { throw RelayFailure.expired }
+        return device
+    }
+
+    func remember(_ station: Station, key: Data, for device: DeviceSession) throws {
+        guard var updated = session, updated.origin == device.origin,
+              updated.tokens.device_id == device.tokens.device_id else { throw RelayFailure.expired }
+        var pins = updated.pins ?? [:]
+        pins[station.id] = key
+        updated.pins = pins
+        try vault.save(updated)
+        session = updated
+        stations = [station] + (stations ?? []).filter { $0.id != station.id }
     }
 
     func logout() async {

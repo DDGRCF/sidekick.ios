@@ -1,0 +1,199 @@
+import Foundation
+import Observation
+
+enum ChatPanel: String, Identifiable {
+    case config = "模型与权限", commands = "命令", files = "工作区文件", context = "工作区改动"
+    case handover = "交接会话", btw = "旁白追问", request = "等待回复", compact = "压缩上下文"
+    var id: String { rawValue }
+}
+
+@MainActor @Observable
+final class RemoteChat {
+    let entry: RemoteEntry
+    private(set) var link: BridgeLink
+    private(set) var timeline = Timeline()
+    private(set) var requests: [Fields] = []
+    private(set) var screen = ""
+    private(set) var dialog: Fields = [:]
+    private(set) var connected = false
+    private(set) var closed = false
+    private(set) var loading = false
+    private(set) var working: Bool
+    private(set) var busy = false
+    private(set) var conversation: String
+    var config: Fields = [:]
+    var draft = ""
+    var quote: ChatMessage?
+    var error: String?
+    var panel: ChatPanel?
+    var preview: URL?
+    var aside: [[String: String]] = []
+    private var generation = 0
+    private var subscribed = false
+    private var left = false
+
+    init(entry: RemoteEntry, link: BridgeLink) {
+        self.entry = entry
+        self.link = link
+        conversation = entry.conversation
+        working = entry.activity == 2
+    }
+
+    var base: Fields { ["session_id": entry.sessionID] }
+    var canWrite: Bool { connected && !closed && !entry.sessionID.isEmpty }
+    var running: Bool { working || timeline.streaming.flag("active") }
+    var fields: Fields { ["session_id": entry.sessionID, "tool": entry.tool, "cwd": entry.cwd] }
+
+    func load(_ channel: BridgeLink) async {
+        guard !left, !connected else { return }
+        generation += 1
+        link = channel
+        error = nil
+        timeline = Timeline()
+        channel.event = { [weak self] in self?.receive($0) }
+        do {
+            if !entry.sessionID.isEmpty {
+                let streams = entry.terminal ? [2] : [1, 3]
+                subscribed = true
+                _ = try await channel.call("subscribe", ["session_id": entry.sessionID, "streams": streams,
+                                                       "initial_tail_limit": 100, "after_seq": "0"])
+            }
+            guard !left, link === channel else { return }
+            connected = true
+            if !entry.terminal && !conversation.isEmpty { await history() }
+            if canWrite && !entry.terminal, let result = try? await channel.call("get_session_config", base, "session_config"),
+               link === channel, connected {
+                config = result
+                working = result.flag("is_running")
+            }
+        } catch { if link === channel { self.error = error.localizedDescription } }
+    }
+
+    func history(earlier: Bool = false) async {
+        guard !loading, !left, !conversation.isEmpty else { return }
+        var body: Fields = ["tool": entry.tool, "conversation_id": conversation, "limit": 100, "before_seq": "0"]
+        if earlier {
+            guard let anchor = timeline.earliest else { return }
+            body["anchor"] = anchor
+            body["before_seq"] = anchor.string("seq")
+        }
+        let current = generation
+        loading = true
+        defer { if current == generation { loading = false } }
+        do {
+            let page = try await link.call("get_messages", body, "messages")
+            guard current == generation else { return }
+            if page.number("reset_reason") != 0 { timeline.reset(); quote = nil }
+            timeline.merge(page.rows("messages"), conversation: conversation, more: page.flag("has_more"))
+        } catch { if current == generation { self.error = error.localizedDescription } }
+    }
+
+    private func recover() {
+        generation += 1
+        loading = false
+        timeline.reset()
+        quote = nil
+        Task { await history() }
+    }
+
+    private func receive(_ event: Fields) {
+        guard !left, event.string("session_id") == entry.sessionID, !entry.sessionID.isEmpty else { return }
+        let previous = timeline.lastEvent
+        let seq = event.number("event_seq")
+        guard timeline.accept(event: seq) else { return }
+        if event.flag("reset") || (previous > 0 && seq > previous + 1) { recover() }
+        if let message = event["message"] as? Fields {
+            if conversation.isEmpty { conversation = message.string("conversation_id") }
+            timeline.merge([message], conversation: conversation)
+        } else if let draft = event["draft"] as? Fields {
+            timeline.updateDraft(draft)
+            working = timeline.streaming.flag("active")
+        } else if let request = event["runtime_request"] as? Fields {
+            let id = request.string("request_id")
+            requests.removeAll { $0.string("request_id") == id }
+            if !request.flag("resolved") && !id.isEmpty { requests.append(request) }
+            if requests.isEmpty && panel == .request { panel = nil }
+        } else if let updated = event["updated"] as? Fields {
+            working = updated.number("activity") == 2
+            let next = updated.object("conversation").string("id")
+            if !next.isEmpty && next != conversation { conversation = next; recover() }
+        } else if let updated = event["config_updated"] as? Fields {
+            config = updated
+            working = config.flag("is_running")
+        } else if let bytes = (event["screen"] as? Fields)?.bytes("ansi") {
+            screen = String(decoding: bytes, as: UTF8.self)
+                .replacingOccurrences(of: #"\x1b\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
+        } else if let dialog = event["dialog"] as? Fields {
+            self.dialog = dialog
+        } else if event["closed"] != nil { finish() }
+    }
+
+    func disconnect() {
+        connected = false
+        subscribed = false
+        generation += 1
+        loading = false
+        requests = []
+        panel = nil
+    }
+
+    func leave() {
+        left = true
+        link.event = nil
+        if subscribed {
+            let channel = link
+            let body = base
+            Task { _ = try? await channel.call("unsubscribe", body) }
+        }
+        disconnect()
+        clearPreview()
+    }
+
+    func finish() {
+        closed = true
+        requests = []
+        panel = nil
+        working = false
+    }
+
+    func perform(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard !busy, !left else { return }
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do { try await operation() }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    func send() {
+        guard canWrite, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let snapshot = draft
+        let original = quote
+        let text = original?.quoting(in: snapshot) ?? snapshot
+        perform {
+            _ = try await self.link.call("input", ["session_id": self.entry.sessionID, "text": text, "submit": true])
+            if self.draft == snapshot { self.draft = "" }
+            if self.quote?.id == original?.id { self.quote = nil }
+        }
+    }
+
+    func reply(to id: String, response: Fields) {
+        perform {
+            guard self.canWrite, self.requests.first?.string("request_id") == id else { throw LinkError.invalid }
+            var body = self.base
+            body["request_id"] = id
+            body.merge(response) { _, new in new }
+            _ = try await self.link.call("respond_runtime_request", body)
+            self.requests.removeAll { $0.string("request_id") == id }
+            self.panel = nil
+        }
+    }
+
+    func key(_ value: Int) {
+        perform {
+            _ = try await self.link.call("keys", ["session_id": self.entry.sessionID, "keys": [value]])
+        }
+    }
+}

@@ -35,7 +35,6 @@ struct ConversationSearch: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(MessageButtonStyle())
-        .controlSize(.large)
         .padding(.horizontal, 16)
         .frame(minHeight: 48)
         .background(.bar)

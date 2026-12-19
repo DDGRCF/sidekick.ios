@@ -1,0 +1,218 @@
+import SwiftUI
+import QuickLook
+import PhotosUI
+
+struct TranscriptHeader: View {
+    let chat: RemoteChat
+
+    var body: some View {
+        if chat.entry.terminal {
+            ScrollView(.horizontal) {
+                Text(verbatim: chat.screen).font(.caption.monospaced()).textSelection(.enabled)
+                    .padding(14).foregroundStyle(.white)
+            }.background(SidekickStyle.editor, in: .rect(cornerRadius: 12))
+        } else if chat.loading {
+            ProgressView().frame(maxWidth: .infinity)
+        } else if chat.timeline.hasMore {
+            Button("加载更早的消息") { Task { await chat.history(earlier: true) } }
+                .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+        } else if chat.connected && chat.timeline.messages.isEmpty && !chat.running {
+            Text(chat.entry.cwd).font(.footnote.monospaced()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct StreamingReply: View {
+    let chat: RemoteChat
+
+    var body: some View {
+        let value = chat.timeline.streaming
+        if chat.running && !chat.closed {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(value.string("status").isEmpty ? "处理中" : value.string("status"))
+                }.font(.footnote).foregroundStyle(.secondary)
+                if value.flag("active") {
+                    if !value.string("thinking").isEmpty {
+                        DisclosureGroup("思考") { Text(verbatim: value.string("thinking")) }
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Text(verbatim: value.string("text")).lineSpacing(5).textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
+struct ChatMenu: View {
+    let chat: RemoteChat
+    let space: RemoteWorkspace
+    @State private var stopping = false
+
+    var body: some View {
+        Menu("会话操作", systemImage: "ellipsis") {
+            if chat.canWrite {
+                if !chat.entry.terminal {
+                    Button("模型与权限", systemImage: "slider.horizontal.3") { chat.panel = .config }
+                    Button("交接会话", systemImage: "arrow.right.arrow.left") { chat.panel = .handover }
+                    Button("压缩上下文", systemImage: "arrow.down.right.and.arrow.up.left") { chat.panel = .compact }
+                }
+                Button("工作区改动", systemImage: "point.3.connected.trianglepath.dotted") { chat.panel = .context }
+            }
+            if !chat.conversation.isEmpty {
+                Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = chat.conversation }
+                if chat.entry.relation != 1 {
+                    Button("新建分支", systemImage: "arrow.triangle.branch") {
+                        chat.perform { try await space.start(tool: chat.entry.tool, cwd: chat.entry.cwd,
+                                                             resume: chat.conversation, fork: true) }
+                    }.disabled(space.link == nil || chat.busy)
+                }
+            }
+            if chat.canWrite {
+                Button("结束会话", systemImage: "stop.circle", role: .destructive) { stopping = true }
+            }
+        }
+        .confirmationDialog("结束工作站上的会话？", isPresented: $stopping, titleVisibility: .visible) {
+            Button("结束会话", role: .destructive) {
+                chat.perform {
+                    _ = try await chat.link.call("stop_session", chat.base)
+                    chat.finish()
+                }
+            }
+        }
+    }
+}
+
+struct RemoteComposer: View {
+    @Bindable var chat: RemoteChat
+    let space: RemoteWorkspace
+    let editing: FocusState<Bool>.Binding
+    let jump: (String) -> Void
+    @State private var importing = false
+    @State private var photos = false
+    @State private var photo: PhotosPickerItem?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let error = chat.error, chat.panel == nil {
+                HStack {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                    Spacer()
+                    Button("关闭", systemImage: "xmark") { chat.error = nil }.labelStyle(.iconOnly)
+                        .buttonStyle(MessageButtonStyle(size: 13))
+                }
+            }
+            if space.link == nil {
+                Button("已断开 · 重新连接") { Task { await space.reconnect() } }.disabled(space.busy)
+                if let error = space.error, error != LinkError.offline.localizedDescription {
+                    Text(error).font(.footnote)
+                }
+            } else if chat.closed {
+                Text("会话已结束").foregroundStyle(.secondary)
+            } else if !chat.connected {
+                if chat.error == nil { ProgressView() }
+                else { Button("重试订阅") { Task { await chat.load(chat.link) } } }
+            } else if chat.entry.sessionID.isEmpty {
+                if chat.entry.relation == 1 || !chat.entry.resumable {
+                    Text(chat.entry.relation == 1 ? "子任务 · 只读" : "历史记录 · 只读").foregroundStyle(.secondary)
+                } else {
+                    Button("继续这段对话", systemImage: "arrow.turn.up.right") {
+                        chat.perform { try await space.start(tool: chat.entry.tool, cwd: chat.entry.cwd, resume: chat.conversation) }
+                    }.disabled(chat.busy)
+                }
+            } else {
+                if let request = chat.requests.first {
+                    Button(request.string("title").isEmpty ? "等待你的回复" : request.string("title"),
+                           systemImage: "hand.raised") { chat.panel = .request }
+                        .font(.callout.weight(.medium)).frame(minHeight: 44)
+                }
+                if let quote = chat.quote {
+                    HStack {
+                        Button { jump(quote.id) } label: {
+                            Label(quote.preview, systemImage: "quote.opening").font(.subheadline).lineLimit(2)
+                                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        Button("取消引用", systemImage: "xmark") { chat.quote = nil }.labelStyle(.iconOnly)
+                            .buttonStyle(MessageButtonStyle(size: 13))
+                    }.padding(.leading, 10)
+                }
+                if chat.entry.terminal || chat.dialog.flag("open") { keys }
+                if !chat.config.string("model").isEmpty {
+                    Button { chat.panel = .config } label: {
+                        HStack(spacing: 6) {
+                            Text(chat.config.string("model")).lineLimit(1)
+                            if let usage = chat.config["context_usage"] as? Fields {
+                                Text("上下文 \(usage.number("percent"))%")
+                            }
+                            Image(systemName: "chevron.down").imageScale(.small)
+                        }.font(.caption).foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).frame(minHeight: 44)
+                    }
+                }
+                input
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .frame(maxWidth: SidekickStyle.readingWidth).frame(maxWidth: .infinity)
+        .background(SidekickStyle.paper)
+        .sheet(item: $chat.panel) { panel in ChatTools(panel: panel, chat: chat, space: space) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+            do { chat.upload(try result.get()) } catch { chat.error = error.localizedDescription }
+        }
+        .photosPicker(isPresented: $photos, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            chat.perform {
+                guard let bytes = try await item.loadTransferable(type: Data.self) else { throw LinkError.invalid }
+                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                try await chat.transfer(bytes, name: "Photo." + ext)
+            }
+        }
+        .quickLookPreview(Binding(get: { chat.preview }, set: { if $0 == nil { chat.clearPreview() } }))
+    }
+
+    private var input: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            Menu {
+                Button("上传照片", systemImage: "photo") { photos = true }
+                Button("上传文件", systemImage: "paperclip") { importing = true }
+                Button("引用工作区文件", systemImage: "at") { chat.panel = .files }
+                Button("命令", systemImage: "slash.circle") { chat.panel = .commands }
+                Button("旁白追问", systemImage: "bubble.left") { chat.panel = .btw }
+            } label: {
+                Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
+            }.accessibilityLabel("添加内容").disabled(chat.busy)
+            TextField(chat.entry.terminal ? "输入终端指令" : "发消息", text: $chat.draft, axis: .vertical)
+                .focused(editing).lineLimit(1...6).padding(.vertical, 11).autocorrectionDisabled()
+            if chat.busy {
+                ProgressView().frame(width: 44, height: 44)
+            } else if chat.running && !chat.entry.terminal && chat.draft.isEmpty {
+                Button("停止生成", systemImage: "stop.fill") {
+                    chat.perform { _ = try await chat.link.call("interrupt_turn", chat.base) }
+                }.labelStyle(.iconOnly).buttonStyle(MessageButtonStyle())
+            } else {
+                let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                Button { chat.send() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(SidekickStyle.paper).frame(width: 33, height: 33)
+                        .background(ready ? SidekickStyle.accent : Color.secondary.opacity(0.35), in: Circle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.disabled(!ready).accessibilityLabel("发送")
+            }
+        }
+        .padding(3).glassEffect(.regular, in: .rect(cornerRadius: 25))
+    }
+
+    private var keys: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach([2, 3, 6, 7, 8, 9, 1, 10], id: \.self) { key in
+                    Button(["", "↵", "Esc", "Tab", "", "", "↑", "↓", "←", "→", "⌃C"][key]) { chat.key(key) }
+                        .buttonStyle(MessageButtonStyle())
+                }
+            }
+        }.scrollIndicators(.hidden)
+    }
+}
