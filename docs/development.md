@@ -91,6 +91,10 @@ Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，�
 
 协议变更先更新固定的 proto 来源、提交号、校验值和向量，再实现 Rust 处理、Swift 映射和页面呈现。用 Linux 测试验证分块、错误密钥和断线重放，用 macOS 验证两种目标架构的链接与行为。
 
+## 单会话概要
+
+ConversationSummary 和 SummaryInput 定义缓存记录与输入裁剪规则。SummaryStore 按会话合并请求、管理取消和缓存，LocalSummaryEngine 只接收裁剪后的文字。ConversationSummaryView 负责显示流式进度、刷新与模型设置。新增入口复用相同会话键和 SummaryStore，禁止另起标题请求。SummaryContract 使用可控的生成函数验证竞态，模拟器会话样例固定走本机摘录，系统模型输出需要在启用 Apple 智能的真机验证。
+
 ## 模型档位
 
 SessionOptions 选择当前模型的档位。ReasoningScale 负责顺序、落点、颜色位置和读屏值。ReasoningControl 处理手势与档位按钮，ReasoningTrack 绘制轨道和滑块。拖动预览留在视图内，提交统一走 ChatTools。测试同时检查模型专属档位、切换后的回退、点击标签和拖动后工作站回传的值。

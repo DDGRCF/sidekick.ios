@@ -63,6 +63,7 @@ struct StationsView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu("账号", systemImage: "person.crop.circle") {
                     AppearancePicker().pickerStyle(.menu)
+                    NavigationLink { SummaryPreferences() } label: { Label("端侧模型", systemImage: "cpu") }
                     Divider()
                     Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         confirmLogout = true

@@ -5,6 +5,7 @@ struct RemoteWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var query = ""
+    @State private var selectedSummary: RemoteEntry?
     @State private var creating = false
     @State private var column: NavigationSplitViewColumn = .sidebar
     @AppStorage("remote.stars") private var stars = DemoSessionIDs()
@@ -14,7 +15,7 @@ struct RemoteWorkspaceView: View {
         let rows = space.scope == 0 ? space.live : space.history
         return rows.filter {
             (space.scope == 0 || archive.contains(space.storageKey($0)) == (space.scope == 2)) &&
-            (query.isEmpty || [$0.title, $0.preview, $0.cwd, $0.tool].contains { $0.localizedCaseInsensitiveContains(query) })
+            (query.isEmpty || [title($0), $0.title, $0.preview, $0.cwd, $0.tool].contains { $0.localizedCaseInsensitiveContains(query) })
         }
     }
 
@@ -76,6 +77,13 @@ struct RemoteWorkspaceView: View {
                         .disabled(space.link == nil)
                 }
             }
+            .sheet(item: $selectedSummary) { entry in
+                if let store = space.account.library?.summaries {
+                    ConversationSummaryView(store: store, key: space.summaryKey(entry)) {
+                        try await space.summaryMessages(entry)
+                    }
+                }
+            }
             .sheet(isPresented: $creating) { NewSession(space: space) }
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 410)
         } detail: {
@@ -99,6 +107,10 @@ struct RemoteWorkspaceView: View {
         .overlay { if phase != .active { SidekickStyle.paper.ignoresSafeArea() } }
     }
 
+    private func title(_ item: RemoteEntry) -> String {
+        space.account.library?.summaries.titles[space.summaryKey(item)] ?? item.label
+    }
+
     private func row(_ item: RemoteEntry) -> some View {
         let key = space.storageKey(item)
         let pinned = stars.contains(key)
@@ -111,7 +123,7 @@ struct RemoteWorkspaceView: View {
             HStack(alignment: .top, spacing: 12) {
                 SessionIcon(symbol: item.terminal ? "terminal" : "text.bubble", highlighted: active)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(item.label).font(.body.weight(.semibold)).lineLimit(2)
+                    Text(verbatim: title(item)).font(.body.weight(.semibold)).lineLimit(2)
                     if !item.preview.isEmpty {
                         Text(item.preview).font(.subheadline).lineSpacing(3).lineLimit(2).foregroundStyle(.secondary)
                     }
@@ -140,6 +152,9 @@ struct RemoteWorkspaceView: View {
         .listRowSeparator(.hidden)
         .contextMenu {
             Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") { stars.toggle(key) }
+            if space.scope != 0 && !item.terminal && space.account.library != nil {
+                Button("对话概要", systemImage: "text.alignleft") { selectedSummary = item }
+            }
             if space.scope != 0 {
                 Button(archived ? "恢复" : "归档", systemImage: "archivebox") { archive.toggle(key) }
             }

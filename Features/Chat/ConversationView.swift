@@ -3,6 +3,8 @@ import SwiftUI
 struct ConversationView: View {
     let session: DemoSession?
     private var offline: SavedThread?
+    private var savedStore: SummaryStore?
+    @State private var temporaryStore = SummaryStore()
     private var savedMessages: [ChatMessage] = []
     let remote: RemoteChat?
     let space: RemoteWorkspace?
@@ -30,7 +32,8 @@ struct ConversationView: View {
         _quoteID = AppStorage(wrappedValue: "", "demo.unused")
     }
 
-    init(copy: SavedThread, messages: [ChatMessage]) {
+    init(copy: SavedThread, messages: [ChatMessage], store: SummaryStore) {
+        savedStore = store
         session = nil
         remote = nil
         space = nil
@@ -76,17 +79,19 @@ struct ConversationView: View {
             .navigationTitle(remote?.entry.label ?? offline?.title ?? "本地演示")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if let remote {
-                    ToolbarItem(placement: .principal) {
-                        VStack(spacing: 2) {
-                            Text(verbatim: remote.entry.label).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            HStack(spacing: 5) {
-                                Circle().fill(remote.connected ? Color.mint : Color.secondary)
-                                    .frame(width: 6, height: 6)
-                                Text(verbatim: (remote.entry.cwd as NSString).lastPathComponent)
-                                    .lineLimit(1).truncationMode(.middle)
-                            }.font(.caption.monospaced()).foregroundStyle(.secondary)
-                        }
+                ToolbarItem(placement: .principal) {
+                    if let remote, let space, !remote.entry.terminal {
+                        ConversationHeading(store: space.account.library?.summaries ?? temporaryStore,
+                            key: space.summaryKey(remote.entry, conversation: remote.conversation),
+                            original: remote.entry.label, remote: remote, messages: messages)
+                    } else if let offline, let savedStore {
+                        ConversationHeading(store: savedStore, key: "copy/" + offline.id,
+                            original: offline.title, remote: nil, messages: messages)
+                    } else if let session {
+                        ConversationHeading(store: temporaryStore, key: "demo/" + session.id,
+                            original: "本地演示", remote: nil, messages: messages)
+                    } else if let remote {
+                        Text(verbatim: remote.entry.label).font(.headline)
                     }
                 }
             }

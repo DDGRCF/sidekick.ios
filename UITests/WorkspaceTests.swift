@@ -83,6 +83,13 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(deny.waitForExistence(timeout: 10))
         deny.tap()
         XCTAssertTrue(request.waitForNonExistence(timeout: 15))
+        let overview = app.buttons["conversationSummary"].firstMatch
+        XCTAssertTrue(overview.waitForExistence(timeout: 10))
+        overview.tap()
+        let summary = app.staticTexts["summaryTitle"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 20))
+        capture("LocalSummary")
+        app.buttons["closeSummary"].firstMatch.tap()
         let model = app.buttons["modelSettings"].firstMatch
         XCTAssertTrue(model.waitForExistence(timeout: 12))
         capture("ModelBar")

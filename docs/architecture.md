@@ -30,7 +30,9 @@ DeviceLibrary 使用系统 SQLite3。按中继、用户与手机登记标识划�
 
 **远程对话**　RemoteChat 通过 ChatChannel 发送 input，工作站上的 Agent 按自身配置调用模型，iOS 接收流式回复。ChatTools 将所选模型或档位写入 set_session_config，最终显示服务端返回的 session_config。滑杆传递 thinking_level，不调节设备的算力。切换后按当前模型的 thinking_levels 更新档位，缺省时使用 available_thinking_levels。没有可选项时不猜测能力。模型实际部署在本地还是云端取决于工作站配置。
 
-**本机辅助任务（待实现）**　iOS 0.16 没有内置大语言模型。建议先用 [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels) 的 SystemLanguageModel 做可选的短标题和摘要。按[可用性检查](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)判断设备、地区、模型就绪状态以及语言支持。不可用时保留原标题和原文，不自动把本机内容转给远程服务。支持安装本应用的设备中，只有部分满足 [Apple 智能条件](https://support.apple.com/zh-cn/121115)。
+**本机单会话整理**　从 0.17 起使用 [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels) 的 SystemLanguageModel，按[可用性检查](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)核实当前设备与简体中文支持。每次整理独立创建 LanguageModelSession，使用 Generable 在一次流式响应中生成标题、进展和当前状态，不注册工具。设备不满足 [Apple 智能条件](https://support.apple.com/zh-cn/121115)时展示标明来源的本机原文摘录。已有模型结果不被降级覆盖。没有工作站简报、跨会话汇总、云端推理回退或模型下载服务。
+
+**输入与缓存**　只取当前会话最近 96 条已落定的消息，忽略催促、确认、引用行、常见日志、草稿、思考与工具载荷。正文预算 1800 字符，增量输入先放已有概要，再为最近的请求和结果留出空间。文件名只标为提及。标题和概要作为同一条 SQLite 记录写入，包含覆盖的序号、末条标识、生成时间和来源。会话列表只读取标题索引。实时与历史按设备、来源、工具和对话编号共用缓存，离线副本和本地演示各自隔离。删除副本或退出时取消相应生成并清除记录。关闭面板后在途生成可以完成。
 
 需要自选离线权重时，再验证 [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm)。使用同一批合成中文对话和代码片段，对比事实准确率、遗漏和臆造、首字与完整摘要耗时、峰值内存、耗电及热状态。至少覆盖目标 iPhone 和 iPad，区分首次加载和重复运行。未完成真机对比前，不对引擎速度和质量排名。
 

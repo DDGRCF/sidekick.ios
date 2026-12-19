@@ -199,6 +199,23 @@ final class RemoteWorkspace: Identifiable {
         return Data(SHA256.hash(data: Data(key.joined(separator: "\u{0}").utf8))).base64EncodedString()
     }
 
+    func summaryKey(_ item: RemoteEntry, conversation: String? = nil) -> String {
+        let id = conversation ?? item.conversation
+        let identity = [station.id, item.tool, id.isEmpty ? item.id : "conversation/" + id]
+        return "thread/" + Data(SHA256.hash(data: Data(identity.joined(separator: "\u{0}").utf8))).base64EncodedString()
+    }
+
+    func summaryMessages(_ item: RemoteEntry) async throws -> [ChatMessage] {
+        if let chat, summaryKey(chat.entry, conversation: chat.conversation) == summaryKey(item),
+           !chat.timeline.messages.isEmpty { return chat.timeline.messages }
+        guard let link, !item.conversation.isEmpty else { throw LinkError.offline }
+        let request: Fields = ["tool": item.tool, "conversation_id": item.conversation, "limit": 96, "before_seq": "0"]
+        let page = try await link.call("get_messages", request, "messages")
+        var timeline = Timeline()
+        timeline.merge(page.rows("messages"), conversation: item.conversation)
+        return timeline.messages
+    }
+
     func storageKey(_ item: RemoteEntry) -> String {
         let identity = [account.address, account.session?.tokens.device_id ?? "", station.id, item.id]
         return Data(SHA256.hash(data: Data(identity.joined(separator: "\u{0}").utf8))).base64EncodedString()

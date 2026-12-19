@@ -10,10 +10,14 @@ xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
     Packages/SidekickKit/Sources/Session/ChatChannel.swift Features/Remote/RemoteChat.swift \
     Tests/RemoteContract.swift -o build/remote-contract
 build/remote-contract
-xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/{Domain/ChatMessage,Store/DeviceLibrary,Store/PreviewFile}.swift \
-    Tests/LibraryContract.swift -lsqlite3 -o build/library-contract
-build/library-contract
+for suite in Library Summary; do
+    xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
+        Packages/SidekickKit/Sources/Domain/{ChatMessage,ConversationSummary}.swift \
+        Packages/SidekickKit/Sources/Session/{SummaryStore,LocalSummaryEngine}.swift \
+        Packages/SidekickKit/Sources/Store/{DeviceLibrary,PreviewFile}.swift \
+        "Tests/${suite}Contract.swift" -lsqlite3 -o "build/$suite-contract"
+    "build/$suite-contract"
+done
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
     Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,InlineMedia,RemoteEntry}.swift \
     Packages/SidekickKit/Sources/{Session/ChatChannel,Store/PreviewFile}.swift \

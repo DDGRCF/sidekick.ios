@@ -1,0 +1,83 @@
+import Foundation
+
+@main struct SummaryContract {
+    @MainActor static func main() async throws {
+        func row(_ id: Int, _ role: ChatMessage.Role, _ text: String) -> ChatMessage {
+            ChatMessage(id: "\(id)/turn", role: role, blocks: [.text(text)])
+        }
+        let question = row(1, .user, "优化分屏下的会话布局")
+        let answer = ChatMessage(id: "2/answer", role: .assistant, blocks: [
+            .text("窗口缩小时显示正文。"), .detail(title: "思考", content: "私有内容"),
+            .code(filename: "Layout.swift", source: "源码不应进入输入")])
+        let pair = [question, answer]
+        let noise = [row(3, .user, "好的！"), row(4, .user, "继续"), row(5, .user, "DEBUG log"),
+                     row(6, .tool, "工具数据"), row(7, .assistant, "已完成")]
+        let more = pair + noise + [row(8, .user, "增加深色模式"), row(9, .assistant, "已支持深色模式")]
+        precondition(SummaryInput.prepare([question], prior: nil, automatic: true) == nil)
+        let input = SummaryInput.prepare(pair, prior: nil, automatic: true)!
+        precondition(input.files == ["Layout.swift"] && !input.prompt.contains("私有") && !input.prompt.contains("源码"))
+        let prior = input.result(title: "无关内容", progress: "已调整布局", status: "待验收")
+        precondition(prior.title == question.preview && prior.generated)
+        precondition(SummaryInput.prepare(pair + noise, prior: prior, automatic: true) == nil)
+        let delta = SummaryInput.prepare(more, prior: prior, automatic: true)!
+        precondition(delta.incremental && delta.prompt.contains("已调整布局") && !delta.prompt.contains("工具数据"))
+        precondition(delta.request == "增加深色模式" && delta.files == ["Layout.swift"])
+        let long = (1...250).map { row($0, .assistant, String(repeating: "长输出", count: 300)) }
+        let latest = long + [row(251, .user, "标题应保留新问题"), row(252, .assistant, "最新回复")]
+        let compact = SummaryInput.prepare(latest, prior: nil, automatic: true)!
+        precondition(compact.prompt.count <= 1800 && compact.prompt.contains("新问题") && compact.prompt.contains("最新回复"))
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = DeviceLibrary(directory: root)
+        defer { try? library.erase() }
+        var calls = 0
+        var gate: CheckedContinuation<Void, Never>?
+        let store = SummaryStore(library: library) { batch, part in
+            calls += 1
+            part("正在生成")
+            if calls == 1 { await withCheckedContinuation { gate = $0 } }
+            return batch.result(title: batch.request, progress: batch.reply, status: "待验收")
+        }
+        let a = Task { await store.refresh("one", messages: pair, automatic: true) }
+        while gate == nil { await Task.yield() }
+        precondition(store.progress["one"] == "正在生成")
+        let b = Task { await store.refresh("one", messages: pair) }
+        let c = Task { await store.refresh("one", messages: more, automatic: true) }
+        await Task.yield()
+        gate?.resume()
+        await a.value
+        await b.value
+        await c.value
+        precondition(calls == 2 && store.records["one"]?.covered == 9 && store.titles["one"] == "增加深色模式")
+        await store.refresh("one", messages: more, automatic: true)
+        precondition(calls == 2)
+        await store.refresh("one", messages: more)
+        precondition(calls == 3)
+        library.close()
+        let reopened = SummaryStore(library: library)
+        precondition(reopened.titles["one"] == "增加深色模式" && reopened.records.isEmpty)
+        reopened.load("one")
+        precondition(reopened.records["one"]?.status == "待验收" && reopened.records["two"] == nil)
+        let failing = SummaryStore(library: library) { _, _ in throw DeviceLibrary.Failure.unavailable }
+        await failing.refresh("one", messages: more)
+        precondition(failing.errors["one"] != nil && failing.records["one"]?.covered == 9)
+        await library.summaries.refresh("copy/id", messages: pair)
+        precondition(library.summaries.records["copy/id"]?.generated == false)
+        try library.delete("id")
+        let deleted = try library.summary("copy/id")
+        precondition(deleted == nil && library.summaries.titles["copy/id"] == nil)
+        var parked: CheckedContinuation<Void, Never>?
+        let cancelled = SummaryStore(library: library) { batch, _ in
+            await withCheckedContinuation { parked = $0 }
+            return batch.result()
+        }
+        let pending = Task { await cancelled.refresh("two", messages: pair) }
+        while parked == nil { await Task.yield() }
+        cancelled.cancel("two")
+        parked?.resume()
+        await pending.value
+        let stale = try library.summary("two")
+        precondition(stale == nil && cancelled.progress.isEmpty)
+        print("Single conversation title, summary, incremental updates, concurrent runs and SQLite recovery passed")
+    }
+}

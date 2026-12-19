@@ -6,6 +6,10 @@ struct OfflineThreads: View {
     @State private var error: String?
     @State private var search = ""
 
+    private func title(_ copy: SavedThread) -> String {
+        library.summaries.titles["copy/" + copy.id] ?? copy.title
+    }
+
     var body: some View {
         List {
             if let error { Text(error).foregroundStyle(.red) }
@@ -14,14 +18,14 @@ struct OfflineThreads: View {
                     description: Text("在会话的更多菜单中选择「保存离线副本」。"))
             }
             ForEach(copies.filter {
-                search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) ||
+                search.isEmpty || title($0).localizedCaseInsensitiveContains(search) || $0.title.localizedCaseInsensitiveContains(search) ||
                     $0.station.localizedCaseInsensitiveContains(search)
             }) { copy in
                 NavigationLink {
                     OfflineReader(library: library, copy: copy)
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(copy.title).font(.headline)
+                        Text(verbatim: title(copy)).font(.headline)
                         Text("\(copy.station) · \(copy.count) 条 · \(copy.savedAt.formatted())")
                             .font(.footnote).foregroundStyle(.secondary)
                     }.padding(.vertical, 6)
@@ -53,7 +57,7 @@ private struct OfflineReader: View {
 
     var body: some View {
         Group {
-            if let messages { ConversationView(copy: copy, messages: messages) }
+            if let messages { ConversationView(copy: copy, messages: messages, store: library.summaries) }
             else if let error { Text(error).foregroundStyle(.red) }
             else { ProgressView() }
         }
