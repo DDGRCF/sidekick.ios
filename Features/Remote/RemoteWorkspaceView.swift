@@ -79,7 +79,8 @@ struct RemoteWorkspaceView: View {
             }
             .sheet(item: $selectedSummary) { entry in
                 if let store = space.account.library?.summaries {
-                    ConversationSummaryView(store: store, key: space.summaryKey(entry)) {
+                    ConversationSummaryView(store: store, key: space.summaryKey(entry),
+                                            loaded: { space.loadedMessages(entry) }) {
                         try await space.summaryMessages(entry)
                     }
                 }

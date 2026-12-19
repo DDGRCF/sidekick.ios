@@ -5,6 +5,8 @@ import Foundation
     var calls: [String] = []
     var failInput = true
     var sentText = ""
+    var settings: Fields = ["session_id": "s", "model": "test", "context_usage": ["percent": 15]]
+    var change: ((Fields) -> Fields)?
 
     func call(_ kind: String, _ body: Fields, _ response: String) async throws -> Fields {
         calls.append(kind)
@@ -16,7 +18,11 @@ import Foundation
             precondition(body.string("conversation_id") == "a" && body.string("before_seq") == "0")
             return ["messages": [["seq": "1", "id": "q", "role": 1,
                                   "parts": [["text": ["text": "原文"]]]]]]
-        case "get_session_config": return ["model": "test"]
+        case "get_session_config": return settings
+        case "set_session_config":
+            precondition(body.string("session_id") == "s")
+            guard let change else { fatalError("Unexpected change") }
+            return change(body)
         case "input":
             precondition(body.flag("submit") && body.string("session_id") == "s")
             sentText = body.string("text")
@@ -89,6 +95,27 @@ import Foundation
         while chat.busy { await Task.yield() }
         precondition(next.calls.filter { $0 == "respond_runtime_request" }.count == 1 && chat.requests.isEmpty)
         precondition(chat.draft == "未发送，保留" && chat.panel == nil)
+        next.change = { [weak next] body in
+            precondition(body.string("model") == "fast")
+            let pushed: Fields = ["session_id": "s", "model": "fast", "context_usage": ["percent": 41]]
+            next?.event?(["session_id": "s", "event_seq": "7", "config_updated": pushed])
+            return ["session_id": "s", "model": "fast", "context_usage": ["percent": 15]]
+        }
+        do { try await chat.changeConfiguration("model", to: "fast") }
+        catch { fatalError("Confirmed model was rejected") }
+        precondition(chat.config.string("model") == "fast" && chat.config.object("context_usage").number("percent") == 41)
+        next.settings = ["session_id": "s", "model": "fast", "thinking_level": "medium"]
+        next.change = { _ in ["session_id": "other", "thinking_level": "high"] }
+        do {
+            try await chat.changeConfiguration("thinking_level", to: "high")
+            fatalError("Accepted another session's selection")
+        } catch LinkError.rejected {} catch { fatalError("Expected unconfirmed level") }
+        precondition(chat.config.string("thinking_level") == "medium")
+        next.change = { _ in ["session_id": "s", "model": "fast", "thinking_level": "high"] }
+        do { try await chat.changeConfiguration("thinking_level", to: "high") }
+        catch { fatalError("Confirmed reasoning was rejected") }
+        precondition(chat.config.string("thinking_level") == "high")
+        precondition(next.calls.filter { $0 == "set_session_config" }.count == 3)
         chat.leave()
         let readOnly = RemoteChat(entry: RemoteEntry(row, history: true), link: next)
         await readOnly.load(next)

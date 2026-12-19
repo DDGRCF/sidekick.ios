@@ -7,12 +7,15 @@ struct SummaryPreferences: View {
     var body: some View {
         Form {
             Section {
-                Label(LocalSummaryEngine.available ? "Apple 设备端模型" : "本机摘录",
-                      systemImage: LocalSummaryEngine.available ? "cpu" : "text.quote")
-                Text(LocalSummaryEngine.available
-                     ? "系统模型在本机生成中文标题和概要，无需额外下载应用模型。"
-                     : "系统模型暂不可用。将直接摘取最近的有效请求和回复。")
-                    .font(.footnote).foregroundStyle(.secondary)
+                if let reason = LocalSummaryEngine.unavailableReason {
+                    Label("本机摘录", systemImage: "text.quote")
+                    Text(reason + " 当前使用最近的有效请求和回复原文。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Label("Apple 设备端模型", systemImage: "cpu")
+                    Text("使用系统模型在本机生成中文标题和概要。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             } header: { Text("本机处理") }
             Section {
                 Toggle("自动更新标题和概要", isOn: $automatic)
@@ -66,10 +69,12 @@ struct ConversationHeading: View {
         .task(id: "\(key)/\(ready)/\(remote?.timeline.revision ?? 0)") {
             guard ready else { return }
             do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
-            await store.refresh(key, messages: messages, automatic: true)
+            await store.refresh(key, messages: messages, mode: .automatic)
         }
         .sheet(isPresented: $presenting) {
-            ConversationSummaryView(store: store, key: key) { remote?.timeline.messages ?? messages }
+            ConversationSummaryView(store: store, key: key, loaded: { remote?.timeline.messages ?? messages }) {
+                remote?.timeline.messages ?? messages
+            }
         }
     }
 }
@@ -77,21 +82,31 @@ struct ConversationHeading: View {
 struct ConversationSummaryView: View {
     let store: SummaryStore
     let key: String
+    let loaded: @MainActor () -> [ChatMessage]?
     let source: @MainActor () async throws -> [ChatMessage]
     @Environment(\.dismiss) private var dismiss
     @State private var reading = false
     @State private var failed = false
     @State private var refreshID = 0
+    @State private var handledID = -1
+    @State private var mode: SummaryStore.Mode = .full
+    @State private var copied = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let report = store.records[key] {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 10) {
                             Text(verbatim: report.title).font(.title2.bold()).accessibilityIdentifier("summaryTitle")
-                            Text((report.generated ? "Apple 设备端模型" : "本机摘录") + " · " + report.updated.formatted())
-                                .font(.footnote).foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                Label(report.generated ? "Apple 设备端模型" : "本机摘录",
+                                      systemImage: report.generated ? "cpu" : "text.quote")
+                                Text("·")
+                                Text(report.updated, style: .relative)
+                            }
+                            .font(.footnote).foregroundStyle(.secondary)
+                            if store.progress[key] == nil && !reading { updates(report) }
                         }
                         section(report.generated ? "已完成进展" : "最近请求", report.progress)
                         section(report.generated ? "当前状态" : "最近回复", report.status)
@@ -107,10 +122,13 @@ struct ConversationSummaryView: View {
                     if let error = store.errors[key] { Text(error).foregroundStyle(.secondary) }
                     Divider()
                     NavigationLink { SummaryPreferences() } label: {
-                        Label("端侧模型设置", systemImage: "cpu")
+                        HStack {
+                            Label("端侧模型设置", systemImage: "cpu")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    Text("标题和概要一起更新。仅处理当前对话最近的文字，不上传到其他模型服务。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    .foregroundStyle(SidekickStyle.accent)
                 }
                 .frame(maxWidth: SidekickStyle.readingWidth, alignment: .leading)
                 .padding(22)
@@ -120,16 +138,30 @@ struct ConversationSummaryView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("完成") { dismiss() }.accessibilityIdentifier("closeSummary")
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if let record = store.records[key] {
+                        Button(copied ? "已复制" : "复制概要", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            UIPasteboard.general.string = record.markdown
+                            copied = true
+                        }
+                        .accessibilityIdentifier("copySummary")
+                        .task(id: copied) {
+                            guard copied else { return }
+                            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                            copied = false
+                        }
+                    }
                     if store.progress[key] != nil {
                         Button("停止生成", systemImage: "stop.fill") { store.cancel(key) }
                     } else {
-                        Button("刷新标题和概要", systemImage: "arrow.clockwise") { refreshID += 1 }
+                        Button("刷新标题和概要", systemImage: "arrow.clockwise") { refresh(.full) }
                             .accessibilityIdentifier("refreshSummary").disabled(reading)
                     }
                 }
             }
             .task(id: refreshID) {
+                guard handledID != refreshID else { return }
+                handledID = refreshID
                 store.load(key)
                 guard refreshID > 0 || store.records[key] == nil else { return }
                 reading = true
@@ -138,12 +170,38 @@ struct ConversationSummaryView: View {
                 do {
                     let messages = try await source()
                     guard !Task.isCancelled else { return }
-                    await store.refresh(key, messages: messages)
+                    await store.refresh(key, messages: messages, mode: mode)
                 } catch { failed = true }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    private func refresh(_ requested: SummaryStore.Mode) {
+        mode = requested
+        refreshID += 1
+        copied = false
+    }
+
+    @ViewBuilder private func updates(_ report: ConversationSummary) -> some View {
+        let pending = loaded().map { report.pendingCount(in: $0) }
+        if pending != 0 {
+            HStack {
+                if let pending {
+                    Text("另有 \(pending) 条已加载的新消息")
+                } else {
+                    Text("已读取本机缓存")
+                }
+                Spacer()
+                Button("增量更新") { refresh(.incremental) }
+                    .fontWeight(.semibold).frame(minHeight: 44)
+                    .accessibilityIdentifier("incrementSummary")
+            }
+            .font(.footnote)
+            .padding(.horizontal, 12)
+            .background(SidekickStyle.prompt, in: .rect(cornerRadius: 12))
+        }
     }
 
     @ViewBuilder private func section(_ name: String, _ text: String) -> some View {

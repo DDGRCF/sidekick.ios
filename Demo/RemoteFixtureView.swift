@@ -53,8 +53,9 @@ struct RemoteFixtureView: View {
     private var model = "standard"
     private var level = "medium"
     private var config: Fields {
-        ["model": model, "thinking_level": level, "context_usage": ["percent": 18],
-         "available_models": [["id": "standard", "name": "标准模型"], ["id": "fast", "name": "快速模型"]],
+        ["session_id": "fixture", "model": model, "thinking_level": level, "context_usage": ["percent": 18],
+         "available_models": [["id": "standard", "name": "标准模型", "provider": "Codex"],
+                              ["id": "fast", "name": "快速模型", "provider": "Codex"]],
          "available_thinking_levels": ["low", "medium", "high"],
          "quota": ["plan": "测试套餐", "windows": [["label": "5h", "used_percent": 38] as Fields,
                                                  ["label": "7d", "used_percent": 17] as Fields]] as Fields]

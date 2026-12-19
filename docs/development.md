@@ -97,7 +97,7 @@ ConversationSummary 和 SummaryInput 定义缓存记录与输入裁剪规则。S
 
 ## 模型档位
 
-SessionOptions 选择当前模型的档位。ReasoningScale 负责顺序、落点、颜色位置和读屏值。ReasoningControl 处理手势与档位按钮，ReasoningTrack 绘制轨道和滑块。拖动预览留在视图内，提交统一走 ChatTools。测试同时检查模型专属档位、切换后的回退、点击标签和拖动后工作站回传的值。
+SessionOptions 负责模型过滤、匹配顺序和当前模型的档位。ReasoningScale 负责顺序、落点、颜色位置和读屏值。ReasoningControl 处理手势与档位按钮，ReasoningTrack 绘制轨道和滑块。拖动预览留在视图内，ChatTools 调用 RemoteChat.changeConfiguration 核对会话和目标值。缺少上下文占用时在 700、1500、1500 毫秒间隔后最多补读三次，断开或再次切换即取消。测试同时检查模型专属档位、切换后的回退、点击标签和拖动后工作站回传的值。
 
 ## 提交前验证
 

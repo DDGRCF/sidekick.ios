@@ -22,6 +22,20 @@ import Foundation
         let delta = SummaryInput.prepare(more, prior: prior, automatic: true)!
         precondition(delta.incremental && delta.prompt.contains("已调整布局") && !delta.prompt.contains("工具数据"))
         precondition(delta.request == "增加深色模式" && delta.files == ["Layout.swift"])
+        precondition(prior.pendingCount(in: more) == 7 && prior.pendingCount(in: pair) == 0)
+        precondition(prior.markdown.contains("### 已完成进展") && prior.markdown.contains("Layout.swift"))
+        let partial = SummaryInput.prepare([question], prior: nil, automatic: false)!.result()
+        let finished = SummaryInput.prepare(pair, prior: partial, automatic: true)
+        precondition(finished?.reply == answer.preview && finished?.incremental == true)
+        let paste = row(12, .user, """
+            @.sidekick/attachments/file.png
+            /tmp/private/app/Debug.swift
+            2026-12-18 12:00:00 INFO launched
+            继续处理！
+            请检查 Settings.swift
+            """)
+        let filtered = SummaryInput.prepare([paste], prior: nil, automatic: false)!
+        precondition(filtered.request == "请检查 Settings.swift" && filtered.files == ["Settings.swift"])
         let long = (1...250).map { row($0, .assistant, String(repeating: "长输出", count: 300)) }
         let latest = long + [row(251, .user, "标题应保留新问题"), row(252, .assistant, "最新回复")]
         let compact = SummaryInput.prepare(latest, prior: nil, automatic: true)!
@@ -38,18 +52,18 @@ import Foundation
             if calls == 1 { await withCheckedContinuation { gate = $0 } }
             return batch.result(title: batch.request, progress: batch.reply, status: "待验收")
         }
-        let a = Task { await store.refresh("one", messages: pair, automatic: true) }
+        let a = Task { await store.refresh("one", messages: pair, mode: .automatic) }
         while gate == nil { await Task.yield() }
         precondition(store.progress["one"] == "正在生成")
         let b = Task { await store.refresh("one", messages: pair) }
-        let c = Task { await store.refresh("one", messages: more, automatic: true) }
+        let c = Task { await store.refresh("one", messages: more, mode: .automatic) }
         await Task.yield()
         gate?.resume()
         await a.value
         await b.value
         await c.value
         precondition(calls == 2 && store.records["one"]?.covered == 9 && store.titles["one"] == "增加深色模式")
-        await store.refresh("one", messages: more, automatic: true)
+        await store.refresh("one", messages: more, mode: .automatic)
         precondition(calls == 2)
         await store.refresh("one", messages: more)
         precondition(calls == 3)
@@ -58,9 +72,16 @@ import Foundation
         precondition(reopened.titles["one"] == "增加深色模式" && reopened.records.isEmpty)
         reopened.load("one")
         precondition(reopened.records["one"]?.status == "待验收" && reopened.records["two"] == nil)
+        let moreTurns = more + [row(10, .user, "添加设置入口"), row(11, .assistant, "已添加")]
+        let incremental = SummaryStore(library: library) { batch, _ in
+            precondition(batch.incremental && batch.prompt.contains("增加深色模式"))
+            return batch.result(title: batch.request, progress: batch.reply)
+        }
+        await incremental.refresh("one", messages: moreTurns, mode: .incremental)
+        precondition(incremental.titles["one"] == "添加设置入口")
         let failing = SummaryStore(library: library) { _, _ in throw DeviceLibrary.Failure.unavailable }
-        await failing.refresh("one", messages: more)
-        precondition(failing.errors["one"] != nil && failing.records["one"]?.covered == 9)
+        await failing.refresh("one", messages: moreTurns)
+        precondition(failing.errors["one"] != nil && failing.records["one"]?.covered == 11)
         await library.summaries.refresh("copy/id", messages: pair)
         precondition(library.summaries.records["copy/id"]?.generated == false)
         try library.delete("id")

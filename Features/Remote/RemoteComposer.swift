@@ -256,7 +256,8 @@ struct RemoteComposer: View {
 
     private var modelButton: some View {
         let options = SessionOptions(config: chat.config)
-        let window = QuotaWindow.windows(space.quota(for: chat)).max { $0.used < $1.used }
+        let window = QuotaWindow.current(space.quota(for: chat), model: chat.config.string("model"))
+            .max { $0.used < $1.used }
         let level = chat.config.string("thinking_level")
         return Button { chat.panel = .config } label: {
             HStack(spacing: 6) {

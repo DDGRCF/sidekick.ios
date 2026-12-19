@@ -9,6 +9,23 @@ struct ConversationSummary: Codable, Sendable {
     let anchor: String
     let updated: Date
     let generated: Bool
+    let awaitingReply: Bool?
+
+    var markdown: String {
+        var sections = ["### 主题\n" + title, "### " + (generated ? "已完成进展" : "最近请求") + "\n" + progress]
+        if !status.isEmpty { sections.append("### " + (generated ? "当前状态" : "最近回复") + "\n" + status) }
+        if !files.isEmpty { sections.append("### 提及文件\n" + files.map { "- " + $0 }.joined(separator: "\n")) }
+        return sections.joined(separator: "\n\n")
+    }
+
+    func pendingCount(in messages: [ChatMessage]) -> Int {
+        var count = 0
+        for index in messages.indices.reversed() {
+            guard SummaryInput.sequence(messages[index], index: index) > covered else { break }
+            count += 1
+        }
+        return count
+    }
 
     var text: String { [title, progress, status].joined(separator: "\n") }
 }
@@ -35,13 +52,21 @@ struct SummaryInput: Sendable {
                 "WARN ", "ERROR ", "[INFO", "[DEBUG", "[ERROR", "diff --git", "@@"].contains(where: line.hasPrefix)
             else { return nil }
             if user {
-                let phrase = line.lowercased().trimmingCharacters(in: .punctuationCharacters)
-                if ["嗯", "好", "好的", "对", "是", "行", "可以", "确认", "收到", "谢谢", "继续", "继续吧",
-                    "开始", "开始吧", "ok", "yes", "thanks", "go on", "continue"].contains(phrase) { return nil }
+                if line.contains("sidekick_answer_v1") || line.hasPrefix("@.sidekick/attachments/") { return nil }
+                if line.firstMatch(of: /^\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d/) != nil { return nil }
+                if line.firstMatch(of: /^(?:File ".+", line \d+|#\d+\s+0x|Caused by:)/) != nil { return nil }
+                if (line.contains("/") || line.contains("\\")) && !line.contains(where: \.isWhitespace),
+                   line.hasPrefix("/") || line.hasPrefix("./") || line.hasPrefix("~/") || line.allSatisfy(\.isASCII) {
+                    return nil
+                }
+                let phrase = line.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+                if phrase.wholeMatch(of: /(?:嗯+|好[的啊吧]?|对的?|是的?|行|可以[的了]?|没问题|确认|收到|谢谢|继续(?:吧|执行|处理)?|开始吧?|ok(?:ay)?|yes|thanks|go on|continue)/) != nil { return nil }
             }
             return line
         }
-        return String(lines.joined(separator: " ").prefix(420))
+        let prose = lines.joined(separator: " ")
+        if prose.count <= 420 { return prose }
+        return String(prose.prefix(280)) + "…" + String(prose.suffix(139))
     }
 
     static func prepare(_ messages: [ChatMessage], prior: ConversationSummary?, automatic: Bool) -> Self? {
@@ -69,22 +94,33 @@ struct SummaryInput: Sendable {
                     if text.utf8.count < 1800 { text += String(part.prefix(1800)) + "\n" }
                 case .code(let name, _), .media(_, let name, _):
                     let file = (String(name.prefix(160)) as NSString).lastPathComponent
-                    if file.contains("."), !files.contains(file) { files.append(file) }
+                    if files.count < 10, file.contains("."), !files.contains(file) { files.append(file) }
                 case .detail: break
                 }
             }
             let user = message.role == .user
             let cleaned = clean(text, user: user)
-            if !cleaned.isEmpty { rows.append((seq, user, cleaned)) }
+            if !cleaned.isEmpty {
+                rows.append((seq, user, cleaned))
+                if files.count < 10 {
+                    for match in cleaned.matches(of: /[\w.-]{1,90}\.(?:swift|kt|rs|lua|js|ts|py|md|json|yml|toml|java|cpp|css|html)\b/) {
+                        let file = String(match.output)
+                        if !files.contains(file) { files.append(file) }
+                        if files.count == 10 { break }
+                    }
+                }
+            }
         }
-        guard let question = rows.last(where: { $0.user }) else { return nil }
-        let answer = rows.last { !$0.user && $0.seq > question.seq }
-        if automatic && answer == nil { return nil }
+        let question = rows.last { $0.user }
+        let answer = rows.last { !$0.user && $0.seq > (question?.seq ?? boundary) }
+        if automatic && (answer == nil || (question == nil && prior?.awaitingReply != true)) { return nil }
+        guard let request = question?.text ?? prior.map({ $0.generated ? $0.title : $0.progress }),
+              question != nil || answer != nil else { return nil }
 
         var prompt = prior.map { "已有概要\n" + String($0.text.prefix(500)) + "\n新增记录\n" } ?? "对话记录\n"
         var room = 1800 - prompt.count
         var picked: [Int: String] = [:]
-        for row in [question] + [answer].compactMap({ $0 }) + rows.reversed() {
+        for row in [question, answer].compactMap({ $0 }) + rows.reversed() {
             guard room > 20, picked[row.seq] == nil else { continue }
             let line = (row.user ? "用户 " : "助手 ") + String(row.text.prefix(room - 5)) + "\n"
             picked[row.seq] = line
@@ -92,7 +128,7 @@ struct SummaryInput: Sendable {
         }
         for key in picked.keys.sorted() { prompt += picked[key] ?? "" }
         for file in prior?.files ?? [] where !files.contains(file) { files.append(file) }
-        return Self(prompt: prompt, request: question.text, reply: answer?.text ?? "",
+        return Self(prompt: prompt, request: request, reply: answer?.text ?? "",
                     files: Array(files.prefix(10)), covered: latest, anchor: last.id, incremental: prior != nil)
     }
 
@@ -108,6 +144,6 @@ struct SummaryInput: Sendable {
         return ConversationSummary(title: String(topic.prefix(18)),
             progress: inferred ? String(progress.prefix(700)) : request,
             status: inferred ? String(status.prefix(500)) : reply,
-            files: files, covered: covered, anchor: anchor, updated: Date(), generated: inferred)
+            files: files, covered: covered, anchor: anchor, updated: Date(), generated: inferred, awaitingReply: reply.isEmpty)
     }
 }

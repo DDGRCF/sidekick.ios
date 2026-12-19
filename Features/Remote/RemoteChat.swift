@@ -47,7 +47,9 @@ final class RemoteChat {
     private(set) var working: Bool
     private(set) var busy = false
     private(set) var conversation: String
-    var config: Fields = [:]
+    private(set) var config: Fields = [:]
+    @ObservationIgnored private var configRevision = 0
+    @ObservationIgnored private var usageRefresh: Task<Void, Never>?
     @ObservationIgnored var saveText: ((String) throws -> Void)?
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     var storageError: String?
@@ -135,12 +137,80 @@ final class RemoteChat {
             guard !left, link === channel else { return }
             connected = true
             if !entry.terminal && !conversation.isEmpty { await history() }
-            if canWrite && !entry.terminal, let result = try? await channel.call("get_session_config", base, "session_config"),
-               link === channel, connected {
-                config = result
-                working = result.flag("is_running")
+            if canWrite && !entry.terminal && link === channel {
+                try? await refreshConfiguration()
+                if link === channel { backfillUsage() }
             }
         } catch { if link === channel { self.error = error.localizedDescription } }
+    }
+
+    private func applyConfiguration(_ next: Fields) {
+        configRevision += 1
+        config = next
+        working = next.flag("is_running")
+    }
+
+    func refreshConfiguration() async throws {
+        guard canWrite else { throw LinkError.offline }
+        let channel = link
+        let current = generation
+        let revision = configRevision
+        let result = try await channel.call("get_session_config", base, "session_config")
+        try Task.checkCancellation()
+        guard current == generation, link === channel, canWrite else { throw CancellationError() }
+        guard revision == configRevision else { return }
+        guard result.string("session_id") == entry.sessionID else { throw LinkError.invalid }
+        applyConfiguration(result)
+    }
+
+    /// Never replay a selection. A push can carry newer usage while the mutation is in flight.
+    func changeConfiguration(_ field: String, to value: Any) async throws {
+        guard canWrite else { throw LinkError.offline }
+        let failure: String
+        switch field {
+        case "model": failure = "未确认模型切换"
+        case "thinking_level": failure = "未确认思考强度切换"
+        case "runtime_mode": failure = "未确认权限切换"
+        default: throw LinkError.invalid
+        }
+        func confirms(_ snapshot: Fields) -> Bool {
+            guard snapshot.string("session_id") == entry.sessionID else { return false }
+            if let text = value as? String { return !text.isEmpty && snapshot.string(field) == text }
+            return snapshot.number(field) == (value as? Int)
+        }
+        usageRefresh?.cancel()
+        let channel = link
+        let current = generation
+        let revision = configRevision
+        var request = base
+        request[field] = value
+        let result = try await channel.call("set_session_config", request, "session_config")
+        guard current == generation, link === channel, canWrite else { throw CancellationError() }
+        if confirms(result) && configRevision == revision {
+            applyConfiguration(result)
+        } else if !confirms(config) {
+            try await refreshConfiguration()
+            guard confirms(config) else { throw LinkError.rejected(failure) }
+        }
+        if field == "model" { backfillUsage() }
+    }
+
+    private func backfillUsage() {
+        usageRefresh?.cancel()
+        guard canWrite, !config.isEmpty, !hasUsage else { return }
+        let selected = config.string("model")
+        usageRefresh = Task { [weak self] in
+            for delay in [700, 1500, 1500] {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                guard let self, self.canWrite, !self.hasUsage, self.config.string("model") == selected else { return }
+                try? await self.refreshConfiguration()
+            }
+        }
+    }
+
+    private var hasUsage: Bool {
+        let usage = config.object("context_usage")
+        return !usage.isEmpty && (0...100).contains(usage.number("percent"))
     }
 
     func history(earlier: Bool = false) async {
@@ -194,8 +264,7 @@ final class RemoteChat {
             let next = updated.object("conversation").string("id")
             if !next.isEmpty && next != conversation { conversation = next; recover() }
         } else if let updated = event["config_updated"] as? Fields {
-            config = updated
-            working = config.flag("is_running")
+            if updated.string("session_id") == entry.sessionID { applyConfiguration(updated) }
         } else if let bytes = (event["screen"] as? Fields)?.bytes("ansi") {
             screen = String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: #"\x1b\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
@@ -205,6 +274,7 @@ final class RemoteChat {
     }
 
     func disconnect() {
+        usageRefresh?.cancel()
         progress?.cancelled = true
         flushDraft()
         link.event = nil
@@ -231,6 +301,7 @@ final class RemoteChat {
     }
 
     func finish() {
+        usageRefresh?.cancel()
         closed = true
         requests = []
         panel = nil

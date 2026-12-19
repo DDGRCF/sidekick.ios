@@ -205,9 +205,14 @@ final class RemoteWorkspace: Identifiable {
         return "thread/" + Data(SHA256.hash(data: Data(identity.joined(separator: "\u{0}").utf8))).base64EncodedString()
     }
 
+    func loadedMessages(_ item: RemoteEntry) -> [ChatMessage]? {
+        guard let chat, summaryKey(chat.entry, conversation: chat.conversation) == summaryKey(item),
+              !chat.timeline.messages.isEmpty else { return nil }
+        return chat.timeline.messages
+    }
+
     func summaryMessages(_ item: RemoteEntry) async throws -> [ChatMessage] {
-        if let chat, summaryKey(chat.entry, conversation: chat.conversation) == summaryKey(item),
-           !chat.timeline.messages.isEmpty { return chat.timeline.messages }
+        if let messages = loadedMessages(item) { return messages }
         guard let link, !item.conversation.isEmpty else { throw LinkError.offline }
         let request: Fields = ["tool": item.tool, "conversation_id": item.conversation, "limit": 96, "before_seq": "0"]
         let page = try await link.call("get_messages", request, "messages")

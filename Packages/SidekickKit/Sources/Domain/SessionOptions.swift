@@ -9,14 +9,32 @@ struct SessionOptions {
 
     func selected(_ model: Fields) -> Bool {
         let id = config.string("model")
-        if models.contains(where: { $0.string("id") == id }) { return id == model.string("id") }
-        return model.flag("current")
+        return id.isEmpty ? model.flag("current") : id == model.string("id")
+    }
+
+    func matchingModels(_ query: String) -> [Fields] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let catalog = models
+        var matches: [(rank: Int, other: Int, index: Int)] = []
+        for (index, model) in catalog.enumerated() {
+            let name = model.string("name").lowercased()
+            let id = model.string("id").lowercased()
+            let provider = model.string("provider").lowercased()
+            let rank: Int
+            if term.isEmpty || name == term || id == term { rank = 0 }
+            else if name.hasPrefix(term) || id.hasPrefix(term) { rank = 1 }
+            else if provider.hasPrefix(term) { rank = 2 }
+            else if name.contains(term) || id.contains(term) || provider.contains(term) { rank = 3 }
+            else { continue }
+            matches.append((rank, selected(model) ? 0 : 1, index))
+        }
+        matches.sort { $0 < $1 }
+        return matches.map { catalog[$0.index] }
     }
 
     var levels: [String] {
         let advertised = config["available_thinking_levels"] as? [String] ?? []
-        let id = config.string("model")
-        let model = models.first { id.isEmpty ? $0.flag("current") : $0.string("id") == id }
+        let model = models.first(where: selected)
         let perModel = model?["thinking_levels"] as? [String] ?? []
         var seen = Set<String>()
         return (perModel.isEmpty ? advertised : perModel).filter { !$0.isEmpty && seen.insert($0).inserted }
@@ -50,7 +68,22 @@ struct QuotaWindow {
         let name = fields.string("label")
         label = !name.isEmpty ? name : (minutes > 0 ? "\(minutes) 分钟" : "额度")
         let time = fields.number("resets_at_unix_sec")
-        reset = time > 0 ? Date(timeIntervalSince1970: Double(time)) : nil
+        reset = (1...253402300799).contains(time) ? Date(timeIntervalSince1970: Double(time)) : nil
+    }
+
+    /// In mixed accounts a Gemini reset does not apply to Claude or GPT.
+    static func current(_ quota: Fields, model: String) -> [QuotaWindow] {
+        let all = windows(quota)
+        let family: String
+        let name = model.lowercased()
+        if name.contains("gemini") { family = "gemini " }
+        else if name.contains("claude") || name.contains("gpt") { family = "claude/gpt " }
+        else { return all }
+        let grouped = all.contains {
+            let label = $0.label.lowercased()
+            return label.hasPrefix("gemini ") || label.hasPrefix("claude/gpt ")
+        }
+        return grouped ? all.filter { $0.label.lowercased().hasPrefix(family) } : all
     }
 
     static func windows(_ quota: Fields) -> [QuotaWindow] {

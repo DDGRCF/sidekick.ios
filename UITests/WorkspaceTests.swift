@@ -89,6 +89,10 @@ final class WorkspaceTests: XCTestCase {
         let summary = app.staticTexts["summaryTitle"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 20))
         capture("LocalSummary")
+        let copySummary = app.buttons["copySummary"].firstMatch
+        XCTAssertTrue(copySummary.waitForExistence(timeout: 8))
+        copySummary.tap()
+        XCTAssertEqual(copySummary.label, "已复制")
         app.buttons["closeSummary"].firstMatch.tap()
         let model = app.buttons["modelSettings"].firstMatch
         XCTAssertTrue(model.waitForExistence(timeout: 12))
@@ -106,6 +110,11 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "reasoningSlider")
             .matching(light).firstMatch.waitForExistence(timeout: 10))
         picker.tap()
+        let filter = app.textFields["modelSearch"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 8))
+        filter.tap()
+        filter.typeText("fast")
+        XCTAssertTrue(app.buttons["model-standard"].firstMatch.waitForNonExistence(timeout: 8))
         let fast = app.buttons["model-fast"].firstMatch
         XCTAssertTrue(fast.waitForExistence(timeout: 12))
         fast.tap()

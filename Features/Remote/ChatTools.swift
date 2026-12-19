@@ -13,6 +13,7 @@ struct ChatTools: View {
     @State private var mode = 0
     @State private var proposedLevel: String?
     @State private var choosingModel = false
+    @State private var modelSearch = ""
 
     var body: some View {
         NavigationStack {
@@ -94,8 +95,8 @@ struct ChatTools: View {
                 value = try await chat.link.call("get_workspace_context", ["session_id": chat.entry.sessionID,
                     "cwd": chat.entry.cwd, "include_diff": true], "workspace_context")
             case .config:
-                value = try await chat.link.call("get_session_config", chat.base, "session_config")
-                if !Task.isCancelled { chat.config = value }
+                try await chat.refreshConfiguration()
+                return
             default: return
             }
             if !Task.isCancelled { result = value }
@@ -195,9 +196,7 @@ struct ChatTools: View {
         chat.perform {
             if field == "thinking_level" { proposedLevel = value as? String }
             defer { proposedLevel = nil }
-            var body = chat.base
-            body[field] = value
-            chat.config = try await chat.link.call("set_session_config", body, "session_config")
+            try await chat.changeConfiguration(field, to: value)
         }
     }
 
@@ -226,7 +225,10 @@ struct ChatTools: View {
         let current = models.first(where: options.selected) ?? [:]
         let title = current.string("name").isEmpty ? config.string("model") : current.string("name")
         Section {
-            Button { choosingModel.toggle() } label: {
+            Button {
+                modelSearch = ""
+                choosingModel.toggle()
+            } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "cpu").font(.title3).foregroundStyle(SidekickStyle.accent)
                         .frame(width: 36, height: 36)
@@ -244,23 +246,7 @@ struct ChatTools: View {
                     }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("modelPicker").disabled(models.isEmpty)
-            if choosingModel {
-                ForEach(models.indices, id: \.self) { i in
-                    let model = models[i]
-                    let name = model.string("name").isEmpty ? model.string("id") : model.string("name")
-                    Button {
-                        choosingModel = false
-                        if !options.selected(model) { update("model", model.string("id")) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            choice(name, active: options.selected(model))
-                            if !model.string("provider").isEmpty {
-                                Text(verbatim: model.string("provider")).font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                    }.accessibilityIdentifier("model-" + model.string("id")).disabled(disabled)
-                }
-            }
+            if choosingModel { modelChoices(options, disabled: disabled) }
         }
         if !options.levels.isEmpty || !config.string("thinking_level").isEmpty {
             Section {
@@ -284,6 +270,43 @@ struct ChatTools: View {
         }
         if !config.string("model").isEmpty {
             AgentPreferences(chat: chat).disabled(loading || !chat.canWrite)
+        }
+    }
+
+    @ViewBuilder private func modelChoices(_ options: SessionOptions, disabled: Bool) -> some View {
+        let matches = options.matchingModels(modelSearch)
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("搜索模型或提供商", text: $modelSearch)
+                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .accessibilityIdentifier("modelSearch")
+            if !modelSearch.isEmpty {
+                Button("清空搜索", systemImage: "xmark.circle.fill") { modelSearch = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            Text(matches.count.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }.frame(minHeight: 44)
+        if matches.isEmpty { Text("没有匹配的模型").foregroundStyle(.secondary) }
+        ForEach(matches.indices, id: \.self) { i in
+            let model = matches[i]
+            let id = model.string("id")
+            let name = model.string("name")
+            Button {
+                choosingModel = false
+                modelSearch = ""
+                if !options.selected(model) { update("model", id) }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    choice(name.isEmpty ? id : name, active: options.selected(model))
+                    let details = [model.string("provider"), name.isEmpty || name == id ? "" : id]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !details.isEmpty {
+                        Text(verbatim: details).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.accessibilityIdentifier("model-" + id).disabled(disabled)
         }
     }
 

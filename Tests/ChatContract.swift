@@ -51,6 +51,19 @@ struct ChatContract {
         precondition(SessionOptions(config: switched).levels == ["medium"])
         precondition(options.quota(cached: ["updated_unix_ms": "120"]).string("plan") == "basic")
         precondition(options.quota(cached: ["updated_unix_ms": "124", "plan": "pro"]).string("plan") == "pro")
+        let catalog = SessionOptions(config: ["model": "current", "available_models": [
+            ["id": "current", "name": "X-Fast"], ["id": "fast-2"], ["id": "pro", "provider": "Fast Lab"],
+            ["id": "fast"], ["id": "stale", "current": true] as Fields]])
+        precondition(catalog.matchingModels(" FAST ").map { $0.string("id") } == ["fast", "fast-2", "pro", "current"])
+        precondition(catalog.matchingModels("").first?.string("id") == "current")
+        precondition(catalog.matchingModels("missing").isEmpty && !catalog.selected(catalog.models[4]))
+        let mixed: Fields = ["windows": [
+            ["label": "Gemini 5h", "used_percent": 88, "resets_at_unix_sec": "111"] as Fields,
+            ["label": "Claude/GPT 5h", "used_percent": 25, "resets_at_unix_sec": "222"],
+            ["label": "Claude/GPT 7d", "used_percent": 40, "resets_at_unix_sec": "333"]]]
+        precondition(QuotaWindow.current(mixed, model: "gemini-pro").map(\.used) == [88])
+        precondition(QuotaWindow.current(mixed, model: "GPT-5").map(\.used) == [25, 40])
+        precondition(QuotaWindow.current(mixed, model: "claude").last?.reset?.timeIntervalSince1970 == 333)
         let windows = QuotaWindow.windows(["windows": [["label":"5h", "resets_at_unix_sec":"1200"] as Fields,
             ["used_percent":-1], ["used_percent": 110], ["used_percent":100, "window_minutes":"60"] as Fields]])
         precondition(windows.count == 2 && windows[0].used == 0 && windows[0].reset?.timeIntervalSince1970 == 1200)

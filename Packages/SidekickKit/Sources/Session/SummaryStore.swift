@@ -3,6 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class SummaryStore {
+    enum Mode { case automatic, incremental, full }
     typealias Generate = @MainActor (SummaryInput, @escaping @MainActor (String) -> Void) async throws -> ConversationSummary
 
     private weak var library: DeviceLibrary?
@@ -29,7 +30,8 @@ final class SummaryStore {
         } catch { errors[key] = "无法读取本机概要。" }
     }
 
-    func refresh(_ key: String, messages: [ChatMessage], automatic: Bool = false) async {
+    func refresh(_ key: String, messages: [ChatMessage], mode: Mode = .full) async {
+        let automatic = mode == .automatic
         guard let end = messages.last else {
             if !automatic { errors[key] = "暂无可整理的消息。" }
             return
@@ -41,10 +43,15 @@ final class SummaryStore {
             guard !Task.isCancelled, let result = records[key], latest > result.covered else { return }
         }
         guard !Task.isCancelled else { return }
-        if let prior = records[key], latest < prior.covered { return }
-        let prior = automatic ? records[key] : nil
+        if let prior = records[key], latest < prior.covered {
+            if !automatic { errors[key] = "现有概要已覆盖更新的消息。" }
+            return
+        }
+        let prior = mode == .full ? nil : records[key]
         guard let input = SummaryInput.prepare(messages, prior: prior, automatic: automatic) else {
-            if !automatic { errors[key] = "还没有可用于标题的明确请求。" }
+            if !automatic {
+                errors[key] = prior == nil ? "还没有可用于标题的明确请求。" : "暂无可合并的新内容。"
+            }
             return
         }
         let id = UUID()
