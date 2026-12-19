@@ -31,6 +31,9 @@ jobs:
       - name: Verify Relay REST contract
         if: matrix.target == 'ipa' || matrix.target == 'iPhone'
         run: scripts/test-relay
+      - name: Verify message search and quotation
+        if: matrix.target == 'ipa' || matrix.target == 'iPhone'
+        run: scripts/test-chat
       - name: Build and verify
         run: scripts/build "${{ matrix.target }}"
       - uses: actions/upload-artifact@v7.0.2

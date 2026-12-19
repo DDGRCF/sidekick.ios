@@ -25,6 +25,7 @@ Linux 上编辑 Swift 和 project.yml，推送后查看 Actions 的构建日志�
 ```sh
 xcodegen generate
 scripts/test-relay
+scripts/test-chat
 scripts/build iPhone
 scripts/build iPad
 scripts/build ipa

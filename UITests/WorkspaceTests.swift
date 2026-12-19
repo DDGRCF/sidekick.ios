@@ -43,6 +43,13 @@ final class WorkspaceTests: XCTestCase {
         }
         XCTAssertTrue(draft.waitForExistence(timeout: 6))
         XCTAssertEqual(draft.value as? String, "hello")
+        let quote = app.buttons["quote-layout.prompt"]
+        XCTAssertTrue(quote.waitForExistence(timeout: 8))
+        quote.tap()
+        let remove = app.buttons["removeQuote"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 8))
+        remove.tap()
+        XCTAssertEqual(draft.value as? String, "hello")
     }
 
     @MainActor

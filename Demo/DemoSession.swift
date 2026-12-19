@@ -82,3 +82,14 @@ struct DemoSession: Identifiable {
         )
     ]
 }
+
+extension DemoSession {
+    var messages: [ChatMessage] {
+        [
+            ChatMessage(id: id + ".prompt", role: .user, blocks: [.text(prompt)]),
+            ChatMessage(id: id + ".reply", role: .assistant, blocks: [
+                .text(answer), .code(filename: filename, source: code), .text(note)
+            ])
+        ]
+    }
+}

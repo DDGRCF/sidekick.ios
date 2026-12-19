@@ -3,6 +3,7 @@ import SwiftUI
 struct CodeSnippet: View {
     let filename: String
     let code: String
+    let query: String
     @State private var expanded = false
     @State private var copiedAt: Int?
     @Environment(\.scenePhase) private var scenePhase
@@ -12,7 +13,7 @@ struct CodeSnippet: View {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
                     .foregroundStyle(.mint)
-                Text(filename)
+                Text(AttributedString(filename).marking(query))
                     .font(.footnote.monospaced().weight(.medium))
                 Spacer(minLength: 0)
                 Button {
@@ -86,7 +87,7 @@ struct CodeSnippet: View {
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(.white.opacity(0.54))
                 .accessibilityHidden(true)
-            Text(highlighted)
+            Text(highlighted.marking(query))
                 .foregroundStyle(.white)
                 .textSelection(.enabled)
         }
