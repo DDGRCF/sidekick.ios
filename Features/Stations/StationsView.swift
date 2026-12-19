@@ -23,20 +23,28 @@ struct StationsView: View {
                     Button {
                         if paired { Task { await connect(station) } } else { pairing = true }
                     } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "desktopcomputer").font(.title3)
-                            Text(station.name).font(.body.weight(.medium))
+                        HStack(spacing: 12) {
+                            SessionIcon(symbol: "desktopcomputer", highlighted: station.online && paired)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(station.name).font(.body.weight(.semibold))
+                                Text(paired ? "已配对" : "等待配对").font(.caption).foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Circle().fill(station.online ? Color.green : Color.secondary).frame(width: 6, height: 6)
                             Text(!paired ? "配对" : station.online ? "在线" : "离线")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                        .frame(minHeight: 56).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
                 Button("配对工作站", systemImage: "qrcode.viewfinder") { pairing = true }
                     .frame(minHeight: 44)
+            } header: {
+                let devices = account.stations ?? []
+                if !devices.isEmpty {
+                    Text("\(devices.filter { $0.online }.count) 台在线，共 \(devices.count) 台").textCase(nil)
+                }
             } footer: {
                 Label(account.address, systemImage: "lock").font(.footnote.monospaced())
             }
@@ -46,6 +54,8 @@ struct StationsView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(SidekickStyle.sidebar)
         .navigationTitle("工作站")
         .disabled(busy || account.busy)
         .refreshable { if !busy { await account.reload() } }

@@ -164,15 +164,18 @@ struct RemoteComposer: View {
                 if let request = chat.requests.first {
                     Button { chat.panel = .request } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: request.number("kind") == 1 ? "hand.raised" : "questionmark.bubble")
+                            Image(systemName: request.number("kind") == 1 ? "hand.raised.fill" : "questionmark.bubble.fill")
                                 .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(SidekickStyle.accent)
+                                .foregroundStyle(Color.orange)
+                                .frame(width: 32, height: 32)
+                                .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 10))
                             Text(request.string("title").isEmpty ? "等待你的回复" : request.string("title"))
                                 .font(.callout.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text("查看").font(.subheadline.weight(.semibold)).foregroundStyle(SidekickStyle.accent)
                         }
-                        .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                        .padding(.horizontal, 12).frame(minHeight: 52).contentShape(Rectangle())
+                        .background(Color.orange.opacity(0.075), in: .rect(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("pendingRequest")
@@ -190,16 +193,20 @@ struct RemoteComposer: View {
                 if chat.entry.terminal || chat.dialog.flag("open") { keys }
                 if !chat.entry.terminal, editing.wrappedValue, let token = ComposerToken(chat.draft) {
                     ComposerSuggestions(chat: chat, token: token)
-                } else if !chat.entry.terminal && chat.requests.isEmpty && !chat.config.string("model").isEmpty {
-                    modelButton
+
                 }
                 input
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        .padding(.horizontal, 16).padding(.vertical, 8)
         .frame(maxWidth: SidekickStyle.readingWidth).frame(maxWidth: .infinity)
         .background(SidekickStyle.paper)
-        .sheet(item: $chat.panel) { panel in ChatTools(panel: panel, chat: chat, space: space) }
+        .sheet(item: $chat.panel) { panel in
+            ChatTools(panel: panel, chat: chat, space: space)
+                .presentationDetents(panel == .request && chat.requests.first?.number("kind") == 1
+                                     ? [.height(480), .large] : [.large])
+                .presentationDragIndicator(panel == .request ? .visible : .automatic)
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
             do {
                 let urls = try result.get()
@@ -251,10 +258,12 @@ struct RemoteComposer: View {
         let level = chat.config.string("thinking_level")
         return Button { chat.panel = .config } label: {
             HStack(spacing: 6) {
-                Text(verbatim: chat.config.string("model")).truncationMode(.middle)
-                if !level.isEmpty { Text(verbatim: level).foregroundStyle(.secondary) }
-                Image(systemName: "chevron.down").imageScale(.small)
-                Spacer(minLength: 2)
+                Text(verbatim: chat.config.string("model")).fontWeight(.medium).truncationMode(.middle)
+                if !level.isEmpty {
+                    Text(verbatim: ReasoningScale.label(level)).foregroundStyle(SidekickStyle.accent)
+                }
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         if let percent = options.contextPercent { Text("上下文 \(percent)%") }
@@ -262,44 +271,65 @@ struct RemoteComposer: View {
                     }.fixedSize()
                     if let window { Text("\(window.label) 余 \(100 - window.used)%").fixedSize() }
                     EmptyView()
-                }.foregroundStyle(.secondary).monospacedDigit()
-            }.font(.footnote).lineLimit(1).padding(.horizontal, 12)
+                }.foregroundStyle(.secondary).font(.caption).monospacedDigit()
+            }.font(.subheadline).lineLimit(1)
                 .frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain)
+            .accessibilityLabel(chat.config.string("model") + " " + level)
             .accessibilityIdentifier("modelSettings")
     }
 
     private var input: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            Menu {
-                Button("选择照片", systemImage: "photo") { photos = true }
-                Button("选择文件", systemImage: "paperclip") { importing = true }
-                Button("引用工作区文件", systemImage: "at") { chat.panel = .files }
-                Button("命令", systemImage: "slash.circle") { chat.panel = .commands }
-                Button("旁白追问", systemImage: "bubble.left") { chat.panel = .btw }
-            } label: {
-                Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
-            }.accessibilityLabel("添加内容").disabled(chat.busy)
-            TextField(chat.entry.terminal ? "输入终端指令" : "发消息", text: $chat.draft, axis: .vertical)
+        VStack(alignment: .leading, spacing: 4) {
+            TextField(chat.entry.terminal ? "输入终端指令" : "发消息，或用 @ 引用文件", text: $chat.draft, axis: .vertical)
                 .textInputAutocapitalization(chat.entry.terminal ? .never : .sentences)
-                .focused(editing).lineLimit(1...6).padding(.vertical, 11).autocorrectionDisabled()
-            if chat.busy {
-                ProgressView().frame(width: 44, height: 44)
-            } else if chat.running && !chat.entry.terminal && chat.draft.isEmpty {
-                Button("停止生成", systemImage: "stop.fill") {
-                    chat.perform { _ = try await chat.link.call("interrupt_turn", chat.base) }
-                }.labelStyle(.iconOnly).buttonStyle(MessageButtonStyle())
-            } else {
-                let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                Button { chat.send() } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(SidekickStyle.paper).frame(width: 33, height: 33)
-                        .background(ready ? SidekickStyle.accent : Color.secondary.opacity(0.35), in: Circle())
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.disabled(!ready).accessibilityLabel("发送").accessibilityIdentifier("remoteSend")
+                .focused(editing).lineLimit(1...6).autocorrectionDisabled()
+                .padding(.horizontal, 12).padding(.top, 12)
+            HStack(spacing: 4) {
+                attachmentMenu
+                if !chat.entry.terminal && !chat.config.string("model").isEmpty {
+                    modelButton
+                } else {
+                    Text(chat.entry.terminal ? "终端" : chat.entry.tool).font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                sendButton
             }
         }
-        .padding(3).glassEffect(.regular, in: .rect(cornerRadius: 25))
+        .padding(8)
+        .modifier(ComposerSurface(focused: editing.wrappedValue))
+    }
+
+    private var attachmentMenu: some View {
+        Menu {
+            Button("选择照片", systemImage: "photo") { photos = true }
+            Button("选择文件", systemImage: "paperclip") { importing = true }
+            Button("引用工作区文件", systemImage: "at") { chat.panel = .files }
+            Button("命令", systemImage: "slash.circle") { chat.panel = .commands }
+            Button("旁白追问", systemImage: "bubble.left") { chat.panel = .btw }
+        } label: {
+            Image(systemName: "plus").font(.system(size: 18, weight: .medium))
+                .frame(width: 36, height: 36).background(.primary.opacity(0.06), in: Circle())
+                .frame(width: 44, height: 44)
+        }.accessibilityLabel("添加内容").disabled(chat.busy)
+    }
+
+    @ViewBuilder private var sendButton: some View {
+        if chat.busy {
+            ProgressView().frame(width: 44, height: 44)
+        } else if chat.running && !chat.entry.terminal && chat.draft.isEmpty {
+            Button("停止生成", systemImage: "stop.fill") {
+                chat.perform { _ = try await chat.link.call("interrupt_turn", chat.base) }
+            }.labelStyle(.iconOnly).buttonStyle(MessageButtonStyle())
+        } else {
+            let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            Button { chat.send() } label: {
+                Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(SidekickStyle.paper).frame(width: 36, height: 36)
+                    .background(ready ? SidekickStyle.accent : Color.secondary.opacity(0.32), in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.disabled(!ready).accessibilityLabel("发送").accessibilityIdentifier("remoteSend")
+        }
     }
 
     private var keys: some View {

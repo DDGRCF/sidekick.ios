@@ -12,7 +12,7 @@ struct CodeSnippet: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .foregroundStyle(.white.opacity(0.68))
+                    .foregroundStyle(.mint)
                     .padding(.trailing, 8)
                 Text(AttributedString(filename).marking(query))
                     .font(.footnote.monospaced().weight(.medium))
@@ -48,14 +48,14 @@ struct CodeSnippet: View {
             .font(.system(size: 15, weight: .medium))
             .padding(.leading, 14)
             .padding(.trailing, 4)
-            .background(.white.opacity(0.06))
+            .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.10)).frame(height: 1) }
             ScrollView(.horizontal) {
                 source.padding(16)
             }
         }
         .foregroundStyle(.white)
         .background(SidekickStyle.editor)
-        .clipShape(.rect(cornerRadius: 12))
+        .clipShape(.rect(cornerRadius: 18))
         .sheet(isPresented: $expanded) {
             NavigationStack {
                 ScrollView([.vertical, .horizontal]) {
@@ -95,7 +95,7 @@ struct CodeSnippet: View {
         }
         .fixedSize()
         .font(expanded ? .body.monospaced() : .footnote.monospaced())
-        .lineSpacing(5)
+        .lineSpacing(6)
     }
 
     private var highlighted: AttributedString {

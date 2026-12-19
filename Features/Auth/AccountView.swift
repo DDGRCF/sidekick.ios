@@ -16,7 +16,6 @@ struct AccountView: View {
             default:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        TerminalMark(size: 44)
                         switch account.screen {
                         case .login:
                             login
@@ -38,9 +37,10 @@ struct AccountView: View {
                     .disabled(account.busy)
                     .frame(maxWidth: 440, alignment: .leading)
                     .padding(.horizontal, 28)
-                    .padding(.vertical, 52)
+                    .padding(.vertical, 24)
                     .frame(maxWidth: .infinity)
                 }
+                .defaultScrollAnchor(.center, for: .alignment)
                 .scrollDismissesKeyboard(.interactively)
                 .background(SidekickStyle.paper)
                 .toolbar {
@@ -62,22 +62,30 @@ struct AccountView: View {
     }
 
     @ViewBuilder private var login: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Sidekick").font(.largeTitle.bold())
-            Text("在这里继续工作站上的对话。")
-                .foregroundStyle(.secondary)
+        VStack(spacing: 12) {
+            ConnectionMark()
+            Text("Sidekick")
+                .font(.system(size: 44, weight: .semibold, design: .rounded))
+            Text("连接工作站，继续开发会话")
+                .font(.body).foregroundStyle(.secondary)
         }
-        VStack(alignment: .leading, spacing: 8) {
-            Text("中继地址").font(.subheadline.weight(.medium))
-            TextField("https://relay.example.com", text: $account.address)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.body.monospaced())
-                .padding(16)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
-                .accessibilityIdentifier("relayAddress")
-            Text("仅使用受信任的中继。登录后会在该账号下登记这台设备。")
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 12)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("中继地址").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Image(systemName: "network").foregroundStyle(.secondary)
+                TextField("https://relay.example.com", text: $account.address)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.callout.monospaced())
+                    .accessibilityIdentifier("relayAddress")
+            }
+            .padding(.horizontal, 16).frame(minHeight: 56)
+            .background(SidekickStyle.surface, in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(SidekickStyle.rule) }
+            Label("登录后会登记这台设备，请确认地址可信", systemImage: "lock")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         VStack(spacing: 12) {
@@ -88,12 +96,18 @@ struct AccountView: View {
                     }
                 }
             } label: {
-                Text("通过 GitHub 登录").font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                HStack(spacing: 12) {
+                    Text("通过 GitHub 登录").font(.body.weight(.semibold))
+                    Image(systemName: "arrow.right").font(.subheadline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(SidekickStyle.paper)
+                .background(Color.primary, in: .rect(cornerRadius: 16))
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.plain)
             .accessibilityIdentifier("githubLogin")
             Button("浏览离线示例") { demo = true }
+                .font(.subheadline.weight(.medium))
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityIdentifier("openDemo")
         }
@@ -133,5 +147,37 @@ struct AccountView: View {
             .textSelection(.enabled).privacySensitive()
         Button("已保存，继续") { Task { await account.finishEnrollment() } }
             .buttonStyle(.borderedProminent)
+    }
+}
+
+private struct ConnectionMark: View {
+    var body: some View {
+        ZStack {
+            Canvas { context, size in
+                let tint = SidekickStyle.accent
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                for ring in [54, 70] {
+                    let r = CGFloat(ring)
+                    let rect = CGRect(x: center.x - r, y: center.y - r, width: 2*r, height: 2*r)
+                    context.stroke(Path(ellipseIn: rect), with: .color(tint.opacity(0.15)), lineWidth: 1)
+                }
+                for side in [CGFloat(-1), CGFloat(1)] {
+                    for lane in -6...6 {
+                        var path = Path()
+                        let start = CGPoint(x: center.x + side * 36, y: center.y + CGFloat(lane) * 2)
+                        let end = CGPoint(x: center.x + side * size.width / 2, y: center.y + CGFloat(lane) * 11)
+                        path.move(to: start)
+                        path.addCurve(to: end,
+                                      control1: CGPoint(x: center.x + side * 92, y: center.y - 46 * side),
+                                      control2: CGPoint(x: center.x + side * 108, y: center.y + 44 * side))
+                        let gradient = Gradient(colors: [tint.opacity(0.6), tint.opacity(0.32), .clear])
+                        context.stroke(path, with: .linearGradient(gradient, startPoint: start, endPoint: end), lineWidth: 1)
+                    }
+                }
+            }
+            TerminalMark(size: 76)
+        }
+        .frame(height: 152)
+        .accessibilityHidden(true)
     }
 }

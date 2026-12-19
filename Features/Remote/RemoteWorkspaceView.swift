@@ -21,12 +21,25 @@ struct RemoteWorkspaceView: View {
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
             List {
-                Picker("范围", selection: $space.scope) {
-                    Text("进行中").tag(0)
-                    Text("历史").tag(1)
-                    Text("归档").tag(2)
+                HStack(spacing: 20) {
+                    ForEach(0..<3, id: \.self) { index in
+                        Button {
+                            space.scope = index
+                        } label: {
+                            VStack(spacing: 8) {
+                                Text(["进行中", "历史", "归档"][index])
+                                    .font(.subheadline.weight(space.scope == index ? .semibold : .regular))
+                                    .foregroundStyle(space.scope == index ? Color.primary : Color.secondary)
+                                Capsule().fill(space.scope == index ? SidekickStyle.accent : .clear)
+                                    .frame(width: 20, height: 3)
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(space.scope == index ? .isSelected : [])
+                    }
+                    Spacer(minLength: 0)
                 }
-                .pickerStyle(.segmented).listRowSeparator(.hidden)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 if let error = space.error {
                     Text(error).font(.callout).foregroundStyle(.secondary)
                     if space.link == nil {
@@ -47,6 +60,8 @@ struct RemoteWorkspaceView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(SidekickStyle.sidebar)
             .navigationTitle(space.station.name)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "搜索已加载的会话")
@@ -88,28 +103,41 @@ struct RemoteWorkspaceView: View {
         let key = space.storageKey(item)
         let pinned = stars.contains(key)
         let archived = archive.contains(key)
+        let active = space.chat?.entry.id == item.id
         return Button {
             space.select(item)
             column = .detail
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.label).font(.body.weight(.semibold)).lineLimit(2)
-                if !item.preview.isEmpty {
-                    Text(item.preview).font(.subheadline).lineLimit(2).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 12) {
+                SessionIcon(symbol: item.terminal ? "terminal" : "text.bubble", highlighted: active)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(item.label).font(.body.weight(.semibold)).lineLimit(2)
+                    if !item.preview.isEmpty {
+                        Text(item.preview).font(.subheadline).lineSpacing(3).lineLimit(2).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 6) {
+                        if item.activity == 2 { ProgressView().controlSize(.mini) }
+                        if [3, 4].contains(item.activity) {
+                            Circle().fill(.orange).frame(width: 6, height: 6)
+                            Text("待确认")
+                        }
+                        if item.relation != 0 { Text(item.relation == 1 ? "子任务" : "分支") }
+                        Text(verbatim: item.tool)
+                        Text(verbatim: (item.cwd as NSString).lastPathComponent).truncationMode(.middle)
+                    }.lineLimit(1).font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 6) {
-                    if item.activity == 2 { ProgressView().controlSize(.mini) }
-                    if [3, 4].contains(item.activity) { Text("等待确认").foregroundStyle(.orange) }
-                    if item.relation != 0 { Text(item.relation == 1 ? "子任务" : "分支") }
-                    Text(item.tool)
-                    Text((item.cwd as NSString).lastPathComponent).lineLimit(1)
-                }.font(.caption.monospaced()).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            .padding(12)
+            .background(active ? SidekickStyle.surface : Color.clear, in: .rect(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(active ? SidekickStyle.rule : .clear) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(space.link == nil)
         .accessibilityIdentifier("open-" + item.id)
-        .listRowBackground(space.chat?.entry.id == item.id ? SidekickStyle.accent.opacity(0.10) : Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
         .contextMenu {
             Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") { stars.toggle(key) }
             if space.scope != 0 {

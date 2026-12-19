@@ -44,9 +44,9 @@ struct WorkspaceView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(SidekickStyle.paper)
+            .background(SidekickStyle.sidebar)
             .navigationBarTitleDisplayMode(.inline)
-            .tint(SidekickStyle.ink)
+            .tint(SidekickStyle.accent)
             .overlay {
                 if matches.isEmpty {
                     if query.isEmpty {
@@ -123,8 +123,9 @@ struct WorkspaceView: View {
         NavigationLink(value: session.id) {
             SessionRow(session: session, selected: detail?.id == session.id)
         }
-        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 16))
-        .listRowBackground(detail?.id == session.id ? SidekickStyle.accent.opacity(0.10) : Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
         .accessibilityIdentifier(session.id)
         .swipeActions(edge: .leading) { pinButton(session).tint(SidekickStyle.ink) }
         .swipeActions(edge: .trailing) { archiveButton(session).tint(SidekickStyle.ink) }

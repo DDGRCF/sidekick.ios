@@ -46,7 +46,7 @@ struct ConversationView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
+                LazyVStack(alignment: .leading, spacing: 24) {
                     if let remote {
                         TranscriptHeader(chat: remote)
                     } else if let offline {
@@ -74,6 +74,21 @@ struct ConversationView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(remote?.entry.label ?? offline?.title ?? "本地演示")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let remote {
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 2) {
+                            Text(verbatim: remote.entry.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            HStack(spacing: 5) {
+                                Circle().fill(remote.connected ? Color.mint : Color.secondary)
+                                    .frame(width: 6, height: 6)
+                                Text(verbatim: (remote.entry.cwd as NSString).lastPathComponent)
+                                    .lineLimit(1).truncationMode(.middle)
+                            }.font(.caption.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
             .background(SidekickStyle.paper)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -146,28 +161,31 @@ struct ConversationView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !user {
                 HStack(spacing: 8) {
-                    if message.role == .assistant { TerminalMark(size: 20) }
+                    if message.role == .assistant { TerminalMark(size: 24) }
                     Text(author(message.role)).font(.subheadline.weight(.semibold))
                     Spacer()
                     if quotable { MessageActions(message: message) { reply(message) } }
                 }
-                .padding(.vertical, -5)
             }
-            HStack(alignment: .top, spacing: 4) {
-                VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 4) {
+                if user {
+                    Spacer(minLength: 12)
+                    if quotable { MessageActions(message: message) { reply(message) } }
+                }
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                         content(block, term: term)
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                if user && quotable {
-                    MessageActions(message: message) { reply(message) }.padding(.top, -10)
                 }
+                .padding(.horizontal, user ? 16 : 0)
+                .padding(.vertical, user ? 12 : 0)
+                .background(user ? SidekickStyle.prompt : Color.clear,
+                            in: .rect(topLeadingRadius: 20, bottomLeadingRadius: 20,
+                                      bottomTrailingRadius: 6, topTrailingRadius: 20))
+                if !user { Spacer(minLength: 0) }
             }
         }
-        .padding(.leading, user ? 16 : 0)
-        .padding(.trailing, user ? 4 : 0)
-        .padding(.vertical, user ? 14 : 0)
-        .background(.primary.opacity(user ? 0.045 : 0), in: .rect(cornerRadius: 15))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .contextMenu {
             if quotable { Button("引用", systemImage: "arrowshape.turn.up.left") { reply(message) } }

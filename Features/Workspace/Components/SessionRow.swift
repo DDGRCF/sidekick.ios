@@ -12,25 +12,21 @@ struct SessionRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(session.title)
-                .font(.body.weight(.semibold))
-            Text(draft.isEmpty ? session.prompt : draft)
-                .font(.subheadline)
-                .lineLimit(2)
-                .foregroundStyle(selected ? .primary : .secondary)
-            HStack(spacing: 6) {
-                Image(systemName: draft.isEmpty ? session.symbol : "square.and.pencil")
-                    .accessibilityHidden(true)
+        HStack(alignment: .top, spacing: 12) {
+            SessionIcon(symbol: draft.isEmpty ? session.symbol : "square.and.pencil", highlighted: selected)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(session.title).font(.body.weight(.semibold))
+                Text(draft.isEmpty ? session.prompt : draft)
+                    .font(.subheadline).lineLimit(2).lineSpacing(3)
+                    .foregroundStyle(.secondary)
                 Text(draft.isEmpty ? session.filename : "未完成草稿")
-                    .lineLimit(1)
+                    .font(.caption.monospaced()).lineLimit(1)
+                    .foregroundStyle(draft.isEmpty ? Color.secondary : SidekickStyle.accent)
             }
-            .font(.caption.monospaced())
-            .foregroundStyle(selected ? .primary : .secondary)
-            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
+        .padding(12)
+        .background(selected ? SidekickStyle.surface : Color.clear, in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
     }
 }

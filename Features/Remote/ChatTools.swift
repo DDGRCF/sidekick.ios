@@ -35,6 +35,8 @@ struct ChatTools: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(panel == .request ? SidekickStyle.paper : SidekickStyle.sidebar)
             .navigationTitle(panel.rawValue).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if panel == .config && (loading || chat.busy) {

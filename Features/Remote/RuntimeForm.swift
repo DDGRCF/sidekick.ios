@@ -22,54 +22,14 @@ struct RuntimeForm: View {
     }
 
     var body: some View {
-        let detail = item.string("detail")
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(item.string("title").isEmpty ? "工作站请求" : item.string("title"))
-                    .font(.headline)
-                if !detail.isEmpty {
-                    Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            }
-            .padding(.vertical, 4)
-        }
         if item.number("kind") == 1 {
-            let choices = item.rows("approval_options")
-            let previews = choices.map { $0.string("preview") }.filter { !$0.isEmpty }
-            let common = Set(previews).count == 1 && previews.count == choices.count ? previews.first : nil
-            if let common {
-                Section { preview(common) }
-            }
+            approval
+        } else {
             Section {
-                ForEach(choices.indices, id: \.self) { i in
-                    let option = choices[i]
-                    VStack(alignment: .leading, spacing: 4) {
-                        if common == nil && !option.string("preview").isEmpty {
-                            preview(option.string("preview"))
-                        }
-                        if !option.string("description").isEmpty {
-                            Text(verbatim: option.string("description")).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Button {
-                            chat.reply(to: id, response: ["approval": ["decision": option.string("id"), "feedback": feedback]])
-                        } label: {
-                            Text(option.string("label").isEmpty ? option.string("id") : option.string("label"))
-                                .font(.body.weight(.medium))
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(chat.busy)
-                        .accessibilityIdentifier("approval-" + option.string("id"))
-                    }
-                    .padding(.vertical, 2)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 18, bottom: 2, trailing: 18))
-                }
+                requestTitle
             }
-            Section {
-                TextField("反馈（可选）", text: $feedback, axis: .vertical)
-            }
-        } else if item.number("kind") == 2 {
+        }
+        if item.number("kind") == 2 {
             ForEach(questions.indices, id: \.self) { i in questionForm(questions[i]) }
             Button("提交回答") {
                 let answers: [Fields] = questions.map { question in
@@ -85,14 +45,76 @@ struct RuntimeForm: View {
         }
     }
 
+    private var requestTitle: some View {
+        let detail = item.string("detail")
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(item.string("title").isEmpty ? "工作站请求" : item.string("title"))
+                .font(.title2.weight(.semibold))
+            if !detail.isEmpty {
+                Text(verbatim: detail).font(.callout).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var approval: some View {
+        let choices = item.rows("approval_options")
+        let previews = Set(choices.map { $0.string("preview") }.filter { !$0.isEmpty })
+        let shared = previews.count == 1 ? previews.first : nil
+        return VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+                Text(verbatim: chat.entry.tool)
+                Text(verbatim: (chat.entry.cwd as NSString).lastPathComponent)
+                    .lineLimit(1).truncationMode(.middle)
+            }.font(.footnote.monospaced()).foregroundStyle(.secondary)
+            requestTitle
+            if let shared { preview(shared) }
+            TextField("补充反馈（可选）", text: $feedback, axis: .vertical)
+                .font(.callout).lineLimit(1...5)
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .background(.primary.opacity(0.05), in: .rect(cornerRadius: 14))
+            VStack(spacing: 12) {
+                ForEach(choices.indices, id: \.self) { i in
+                    let option = choices[i]
+                    let decision = option.string("id")
+                    if shared == nil && !option.string("preview").isEmpty {
+                        preview(option.string("preview"))
+                    }
+                    if !option.string("description").isEmpty {
+                        Text(verbatim: option.string("description")).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        chat.reply(to: id, response: ["approval": ["decision": decision, "feedback": feedback]])
+                    } label: {
+                        Text(option.string("label").isEmpty ? decision : option.string("label"))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(decision == "deny" ? Color.red : Color.primary)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(decision == "deny" ? Color.red.opacity(0.08) : SidekickStyle.prompt,
+                                        in: .rect(cornerRadius: 14))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(chat.busy)
+                    .accessibilityIdentifier("approval-" + decision)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+    }
+
     private func preview(_ text: String) -> some View {
-        Text(verbatim: text)
-            .font(.footnote.monospaced())
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 10))
-            .padding(.top, 8)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.mint)
+            Text(verbatim: text)
+                .font(.callout.monospaced()).lineSpacing(4).foregroundStyle(.white)
+                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .background(SidekickStyle.editor, in: .rect(cornerRadius: 14))
     }
 
     private func questionForm(_ question: Fields) -> some View {
