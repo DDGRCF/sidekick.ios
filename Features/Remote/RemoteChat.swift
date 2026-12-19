@@ -10,7 +10,7 @@ enum ChatPanel: String, Identifiable {
 @MainActor @Observable
 final class RemoteChat {
     let entry: RemoteEntry
-    private(set) var link: BridgeLink
+    private(set) var link: any ChatChannel
     private(set) var timeline = Timeline()
     private(set) var requests: [Fields] = []
     private(set) var screen = ""
@@ -32,7 +32,7 @@ final class RemoteChat {
     private var subscribed = false
     private var left = false
 
-    init(entry: RemoteEntry, link: BridgeLink) {
+    init(entry: RemoteEntry, link: any ChatChannel) {
         self.entry = entry
         self.link = link
         conversation = entry.conversation
@@ -44,13 +44,16 @@ final class RemoteChat {
     var running: Bool { working || timeline.streaming.flag("active") }
     var fields: Fields { ["session_id": entry.sessionID, "tool": entry.tool, "cwd": entry.cwd] }
 
-    func load(_ channel: BridgeLink) async {
+    func load(_ channel: any ChatChannel) async {
         guard !left, !connected else { return }
         generation += 1
         link = channel
         error = nil
         timeline = Timeline()
-        channel.event = { [weak self] in self?.receive($0) }
+        channel.event = { [weak self, weak channel] event in
+            guard let self, self.link === channel else { return }
+            self.receive(event)
+        }
         do {
             if !entry.sessionID.isEmpty {
                 let streams = entry.terminal ? [2] : [1, 3]
@@ -92,12 +95,14 @@ final class RemoteChat {
         generation += 1
         loading = false
         timeline.reset()
+        requests = []
+        if panel == .request { panel = nil }
         quote = nil
         Task { await history() }
     }
 
     private func receive(_ event: Fields) {
-        guard !left, event.string("session_id") == entry.sessionID, !entry.sessionID.isEmpty else { return }
+        guard !left, !closed, event.string("session_id") == entry.sessionID, !entry.sessionID.isEmpty else { return }
         let previous = timeline.lastEvent
         let seq = event.number("event_seq")
         guard timeline.accept(event: seq) else { return }
@@ -129,6 +134,7 @@ final class RemoteChat {
     }
 
     func disconnect() {
+        link.event = nil
         connected = false
         subscribed = false
         generation += 1
@@ -160,8 +166,10 @@ final class RemoteChat {
         guard !busy, !left else { return }
         busy = true
         error = nil
+        let channel = link
         Task {
             defer { busy = false }
+            guard !left, connected, channel === link else { return }
             do { try await operation() }
             catch { self.error = error.localizedDescription }
         }
@@ -195,5 +203,10 @@ final class RemoteChat {
         perform {
             _ = try await self.link.call("keys", ["session_id": self.entry.sessionID, "keys": [value]])
         }
+    }
+
+    func clearPreview() {
+        if let preview { try? FileManager.default.removeItem(at: preview.deletingLastPathComponent()) }
+        preview = nil
     }
 }

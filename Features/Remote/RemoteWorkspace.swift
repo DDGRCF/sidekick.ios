@@ -2,35 +2,12 @@ import Foundation
 import Observation
 import CryptoKit
 
-struct RemoteEntry: Identifiable, Hashable {
-    let sessionID, conversation, tool, cwd, title, preview: String
-    let backend, relation, activity: Int
-    let resumable: Bool
-    let parent: String
-    var id: String { sessionID.isEmpty ? "history/\(tool)/\(conversation)" : "live/" + sessionID }
-    var terminal: Bool { backend == 1 || backend == 2 }
-    var label: String { title.isEmpty ? (cwd as NSString).lastPathComponent : title }
-
-    init(_ row: Fields, history: Bool = false) {
-        sessionID = history ? "" : row.string("id")
-        conversation = row.object("conversation").string("id")
-        resumable = row.object("conversation").flag("resumable")
-        tool = row.string("tool")
-        cwd = row.string("cwd")
-        title = row.string("title")
-        preview = row.string(history ? "preview" : "last_reply_preview")
-        backend = row.number("backend")
-        relation = row.number("relation")
-        activity = row.number("activity")
-        parent = row.string("parent_id")
-    }
-}
-
 @Observable @MainActor
 final class RemoteWorkspace: Identifiable {
     let account: AccountModel
     let station: Station
-    private(set) var link: BridgeLink?
+    private(set) var link: (any ChatChannel)?
+    private var stopChannel: (() -> Void)?
     var tools: [String] = []
     var folders: [String] = []
     var capabilities: [String] = []
@@ -50,6 +27,12 @@ final class RemoteWorkspace: Identifiable {
         self.station = station
     }
 
+    #if DEBUG
+    func useFixture(_ fixture: any ChatChannel) {
+        link = fixture
+    }
+    #endif
+
     func open(device: DeviceSession, pin: Data, secret: Data?) async throws {
         let channel = try BridgeLink(device: device, id: station.id, pin: pin, psk: secret)
         do {
@@ -60,6 +43,7 @@ final class RemoteWorkspace: Identifiable {
             folders = hello.rows("workspaces").map { $0.string("cwd") }
             capabilities = hello["capabilities"] as? [String] ?? []
             link = channel
+            stopChannel = { [weak channel] in channel?.stop() }
             channel.disconnected = { [weak self, weak channel] in
                 guard let self, self.link === channel else { return }
                 self.link = nil
@@ -88,7 +72,8 @@ final class RemoteWorkspace: Identifiable {
 
     func close() {
         closing = true
-        link?.stop()
+        chat?.leave()
+        stopChannel?()
         chat = nil
         drafts.removeAll()
     }

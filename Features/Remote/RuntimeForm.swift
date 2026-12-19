@@ -37,7 +37,7 @@ struct RuntimeForm: View {
                     Text(option.string("description")).font(.footnote)
                     Button(option.string("label")) {
                         chat.reply(to: id, response: ["approval": ["decision": option.string("id"), "feedback": feedback]])
-                    }.disabled(chat.busy)
+                    }.disabled(chat.busy).accessibilityIdentifier("approval-" + option.string("id"))
                 }
             }
         } else if item.number("kind") == 2 {

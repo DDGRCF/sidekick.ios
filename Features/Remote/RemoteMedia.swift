@@ -81,9 +81,4 @@ extension RemoteChat {
             self.preview = file
         }
     }
-
-    func clearPreview() {
-        if let preview { try? FileManager.default.removeItem(at: preview.deletingLastPathComponent()) }
-        preview = nil
-    }
 }

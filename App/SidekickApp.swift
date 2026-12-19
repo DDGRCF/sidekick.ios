@@ -6,8 +6,18 @@ struct SidekickApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AccountView(account: account)
-                .tint(SidekickStyle.accent)
+            Group {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-test-remote-chat") {
+                    RemoteFixtureView()
+                } else {
+                    AccountView(account: account)
+                }
+                #else
+                AccountView(account: account)
+                #endif
+            }
+            .tint(SidekickStyle.accent)
         }
     }
 }

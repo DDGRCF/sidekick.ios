@@ -105,6 +105,7 @@ struct RemoteWorkspaceView: View {
             .padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(space.link == nil)
+        .accessibilityIdentifier("open-" + item.id)
         .listRowBackground(space.chat?.entry.id == item.id ? SidekickStyle.accent.opacity(0.10) : Color.clear)
         .contextMenu {
             Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") { stars.toggle(key) }

@@ -42,6 +42,14 @@ struct RelayContract {
             case "/auth/token/refresh":
                 precondition(fields["refresh_token"] == "old" && bearer == nil)
                 response = #"{"access_token":"new","refresh_token":"rotated","expires_at_ms":3,"device_id":"phone1"}"#
+            case "/devices/enroll/approve":
+                precondition(bearer == "Bearer new" && fields["device_id"] == "phone1")
+                precondition(Set(fields.keys) == ["device_id", "enroll_id", "user_code"])
+                precondition(fields["enroll_id"] == "ticket" || fields["user_code"] == "000008")
+                let key = Data(repeating: 1, count: 32).base64EncodedString()
+                response = """
+                {"ok":true,"bridge_device_id":"27aba4ed-1123-4d26-9ec0-2e80c0f19f89","bridge_name":"Desk","bridge_pubkey":"\(key)"}
+                """
             case "/devices":
                 precondition(bearer == "Bearer new" && request.httpMethod == "GET")
                 response = """
@@ -76,6 +84,25 @@ struct RelayContract {
         } catch RelayFailure.origin {}
         let stations = try await client.stations(refreshed)
         precondition(stations.map(\.id) == ["d","a"])
+        let pin = Data(repeating: 1, count: 32)
+        let secret = Data(repeating: 2, count: 32).base64EncodedString()
+        let qr = """
+        {"v":1,"relay":"wss://relay.example:8443","eid":"ticket","pk":"\(pin.base64EncodedString())","psk":"\(secret)"}
+        """
+        let manual = try Enrollment(payload: "000008", password: secret, origin: client.origin)
+        let codePair = try Enrollment(payload: qr, password: "", origin: client.origin)
+        precondition((try? Enrollment(payload: qr, password: "", origin: other.origin)) == nil)
+        precondition((try? Enrollment(payload: "000008", password: "xx", origin: client.origin)) == nil)
+        for pairing in [manual, codePair] {
+            let (station, key) = try await client.approve(pairing, device: refreshed)
+            precondition(key == pin && station.name == "Desk")
+            var changed = refreshed
+            changed.pins = [station.id: Data(repeating: 3, count: 32)]
+            do {
+                _ = try await client.approve(pairing, device: changed)
+                fatalError("Changed pin accepted")
+            } catch RelayFailure.invalidData {}
+        }
         try await client.logout(refreshed.tokens)
 
         let setup = try RelayClient(origin) { request in

@@ -126,6 +126,7 @@ struct RemoteComposer: View {
                     Button(request.string("title").isEmpty ? "等待你的回复" : request.string("title"),
                            systemImage: "hand.raised") { chat.panel = .request }
                         .font(.callout.weight(.medium)).frame(minHeight: 44)
+                        .accessibilityIdentifier("pendingRequest")
                 }
                 if let quote = chat.quote {
                     HStack {
@@ -199,7 +200,7 @@ struct RemoteComposer: View {
                         .foregroundStyle(SidekickStyle.paper).frame(width: 33, height: 33)
                         .background(ready ? SidekickStyle.accent : Color.secondary.opacity(0.35), in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.disabled(!ready).accessibilityLabel("发送")
+                }.disabled(!ready).accessibilityLabel("发送").accessibilityIdentifier("remoteSend")
             }
         }
         .padding(3).glassEffect(.regular, in: .rect(cornerRadius: 25))

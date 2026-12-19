@@ -53,6 +53,26 @@ final class WorkspaceTests: XCTestCase {
     }
 
     @MainActor
+    func testRemoteChatApproval() {
+        let app = XCUIApplication()
+        app.launchArguments.append("-test-remote-chat")
+        app.launch()
+        let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        let request = app.buttons["pendingRequest"].firstMatch
+        XCTAssertTrue(request.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["remoteSend"].waitForExistence(timeout: 6))
+        capture("RemoteChat")
+        request.tap()
+        let deny = app.buttons["approval-deny"].firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 10))
+        capture("Approval")
+        deny.tap()
+        XCTAssertTrue(request.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
     private func openDemo(_ app: XCUIApplication) {
         app.launch()
         let demo = app.buttons["openDemo"]

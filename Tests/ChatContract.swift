@@ -15,6 +15,31 @@ struct ChatContract {
         precondition(ChatMessage.results(in: messages, query: "missing").isEmpty)
         precondition(prompt.quoting(in: "已有草稿") == "> 找一下 Swift 代码\n\n已有草稿")
         precondition(answer.quoting(in: "").contains("> Test.swift\n> ```\n> let x = 42\n> ```"))
-        print("Chat search and quotation passed")
+        var timeline = Timeline()
+        let live: Fields = ["seq": "10", "id": "m10", "role": 2, "conversation_id": "a",
+                            "parts": [["text": ["text": "新回复\n~~~swift\nlet value = 7\n~~~"]]]]
+        let earlier: Fields = ["seq": "9", "id": "m9", "role": 1, "conversation_id": "a",
+                               "parts": [["text": ["text": "提问"]]]]
+        var stale = live
+        stale["parts"] = [["text": ["text": "旧回复"]]]
+        var unrelated = earlier
+        unrelated["seq"] = "8"
+        unrelated["conversation_id"] = "b"
+        timeline.merge([live], conversation: "a")
+        timeline.merge([stale, unrelated, earlier], conversation: "a", more: true)
+        precondition(timeline.hasMore && timeline.messages.map(\.id) == ["9/m9", "10/m10"])
+        precondition(timeline.messages.last?.preview == "新回复")
+        precondition(timeline.earliest?.string("message_id") == "m9")
+        precondition(ChatMessage.results(in: timeline.messages, query: "value") == ["10/m10"])
+        precondition(timeline.accept(event: 2))
+        precondition(!timeline.accept(event: 2) && !timeline.accept(event: 1))
+        timeline.updateDraft(["turn_id": "t1", "revision": "8", "text": "新"])
+        timeline.updateDraft(["turn_id": "t1", "revision": "7", "text": "旧"])
+        precondition(timeline.streaming.string("text") == "新")
+        timeline.updateDraft(["turn_id": "t2", "revision": "1", "text": "下一轮"])
+        precondition(timeline.streaming.string("text") == "下一轮")
+        timeline.reset()
+        precondition(timeline.earliest == nil && timeline.messages.isEmpty && timeline.lastEvent == 2)
+        print("Chat search, quotation and timeline passed")
     }
 }

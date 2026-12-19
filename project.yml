@@ -20,7 +20,7 @@ targets:
         OTHER_LDFLAGS: "$(inherited) -lsidekick_wire"
         INFOPLIST_KEY_NSCameraUsageDescription: "扫描工作站提供的配对二维码。"
         MARKETING_VERSION: "0.7.0"
-        CURRENT_PROJECT_VERSION: "8"
+        CURRENT_PROJECT_VERSION: "9"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
