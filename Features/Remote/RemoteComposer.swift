@@ -48,6 +48,7 @@ struct StreamingReply: View {
 struct ChatMenu: View {
     let chat: RemoteChat
     let space: RemoteWorkspace
+    @State private var confirmation: String?
     @State private var stopping = false
     @State private var switching = false
 
@@ -65,6 +66,19 @@ struct ChatMenu: View {
                         .disabled(chat.busy || chat.running || !chat.requests.isEmpty)
                 }
                 Button("工作区改动", systemImage: "point.3.connected.trianglepath.dotted") { chat.panel = .context }
+            }
+            if !chat.transfers.isEmpty {
+                Button("本次传输", systemImage: "arrow.up.arrow.down") { chat.panel = .transfers }
+                    .disabled(!chat.connected)
+            }
+            if let library = space.account.library, !chat.timeline.messages.isEmpty {
+                Button("保存离线副本", systemImage: "tray.and.arrow.down") {
+                    do {
+                        try library.save(chat.timeline.messages, id: space.storageKey(chat.entry),
+                                         title: chat.entry.label, station: space.station.name)
+                        confirmation = "已在本机保存 \(chat.timeline.messages.count) 条消息，不含附件文件。可在工作站页查看。"
+                    } catch { confirmation = error.localizedDescription }
+                }
             }
             if !chat.conversation.isEmpty {
                 Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = chat.conversation }
@@ -86,6 +100,10 @@ struct ChatMenu: View {
                 Button("结束会话", systemImage: "stop.circle", role: .destructive) { stopping = true }
             }
         }
+        .alert("离线副本", isPresented: Binding(get: { confirmation != nil },
+               set: { if !$0 { confirmation = nil } })) {
+            Button("好") { confirmation = nil }
+        } message: { Text(confirmation ?? "") }
         .confirmationDialog("切换会重启工作站上的工具进程，继续吗？", isPresented: $switching, titleVisibility: .visible) {
             Button("确认切换") { chat.perform { try await space.switchMode(chat) } }
         }
@@ -111,6 +129,10 @@ struct RemoteComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            transferProgress
+            if let issue = chat.storageError {
+                Text("草稿存储异常 · " + issue).font(.footnote).foregroundStyle(.red)
+            }
             if let error = chat.error, chat.panel == nil {
                 HStack {
                     Text(error).font(.footnote).foregroundStyle(.red)
@@ -194,12 +216,35 @@ struct RemoteComposer: View {
             guard let item else { return }
             photo = nil
             chat.perform {
+                chat.progress = FileTransfer(name: "照片", uploading: true)
+                defer { chat.progress = nil }
                 guard let bytes = try await item.loadTransferable(type: Data.self) else { throw LinkError.invalid }
                 let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
                 try await chat.transfer(bytes, name: "Photo." + ext)
             }
         }
         .quickLookPreview(Binding(get: { chat.preview }, set: { if $0 == nil { chat.clearPreview() } }))
+    }
+
+    @ViewBuilder private var transferProgress: some View {
+        if let item = chat.progress {
+            HStack(spacing: 10) {
+                Image(systemName: item.uploading ? "arrow.up" : "arrow.down").font(.footnote)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.cancelled ? "正在取消…" : item.name).lineLimit(1).truncationMode(.middle)
+                    if item.total > 0 {
+                        ProgressView(value: Double(item.completed), total: Double(item.total))
+                    }
+                }
+                if item.total > 0 {
+                    Text("\(100 * item.completed / item.total)%").monospacedDigit()
+                }
+                if !item.committing {
+                    Button("取消传输", systemImage: "xmark") { chat.cancelTransfer() }
+                        .buttonStyle(MessageButtonStyle(size: 14)).labelStyle(.iconOnly).disabled(item.cancelled)
+                }
+            }.font(.footnote).padding(.horizontal, 12)
+        }
     }
 
     private var input: some View {

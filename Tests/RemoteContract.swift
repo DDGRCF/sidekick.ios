@@ -40,6 +40,8 @@ import Foundation
         let old = channel.event
         old?(["session_id": "another", "event_seq": "2", "closed": Fields()])
         precondition(chat.canWrite)
+        var saved: String?
+        chat.saveText = { saved = $0 }
         chat.quote = chat.timeline.messages.first
         chat.draft = "继续"
         chat.send()
@@ -47,6 +49,8 @@ import Foundation
         while chat.busy { await Task.yield() }
         precondition(channel.calls.filter { $0 == "input" }.count == 1 && channel.sentText == "> 原文\n\n继续")
         precondition(chat.draft == "继续" && chat.error != nil)
+        chat.flushDraft()
+        precondition(saved == "继续")
         chat.disconnect()
         let next = TestChannel()
         next.failInput = false
@@ -55,7 +59,19 @@ import Foundation
         precondition(chat.canWrite && !next.calls.contains("input"))
         chat.send()
         while chat.busy { await Task.yield() }
-        precondition(chat.draft.isEmpty && chat.quote == nil)
+        precondition(chat.draft.isEmpty && chat.quote == nil && saved == "")
+        chat.progress = FileTransfer(name: "attachment", uploading: true)
+        chat.cancelTransfer()
+        do {
+            try chat.checkTransfer()
+            fatalError("Canceled transfer allowed")
+        } catch is CancellationError {} catch { fatalError("Unexpected transfer failure") }
+        chat.progress = FileTransfer(name: "completed", uploading: true, committing: true)
+        chat.cancelTransfer()
+        precondition(chat.progress?.cancelled == false)
+        chat.recordTransfer("path", hash: Data())
+        precondition(chat.transfers.first?.reference == "path")
+        chat.progress = nil
         next.event?(["session_id": "s", "event_seq": "2", "runtime_request": ["request_id": "expired"]])
         next.event?(["session_id": "s", "event_seq": "3", "runtime_request": ["request_id": "expired", "resolved": true]])
         chat.reply(to: "expired", response: ["approval": ["decision": "deny"]])

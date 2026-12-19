@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Observation
 import UIKit
+import CryptoKit
 
 @MainActor @Observable
 final class AccountModel {
@@ -17,6 +18,14 @@ final class AccountModel {
     private(set) var stations: [Station]?
     private(set) var session: DeviceSession?
     private let vault = SessionVault()
+    private(set) var library: DeviceLibrary?
+
+    private func attachLibrary(_ device: DeviceSession) {
+        let scope = [device.origin.absoluteString, device.tokens.user_id ?? "", device.tokens.device_id ?? ""]
+        let key = SHA256.hash(data: Data(scope.joined(separator: "\u{0}").utf8)).map { String(format: "%02x", $0) }.joined()
+        let folder = URL.applicationSupportDirectory.appending(path: "Sidekick/Devices").appending(path: key)
+        library = DeviceLibrary(directory: folder)
+    }
     private var restored = false
     var address = "https://117.72.202.164"
 
@@ -33,6 +42,7 @@ final class AccountModel {
             guard let saved = try vault.read() else { return }
             address = saved.origin.absoluteString
             session = saved
+            attachLibrary(saved)
             screen = .stations
             try await load()
         }
@@ -78,6 +88,7 @@ final class AccountModel {
         let device = try await client.register(tokens, name: UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")
         try vault.save(device)
         session = device
+        attachLibrary(device)
         screen = .stations
         try? await client.logout(tokens)
         try await load()
@@ -148,6 +159,8 @@ final class AccountModel {
     }
 
     private func reset() throws {
+        try library?.erase()
+        library = nil
         try vault.clear()
         session = nil
         stations = nil

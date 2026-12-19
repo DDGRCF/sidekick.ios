@@ -18,6 +18,7 @@ struct ChatTools: View {
                 if let message = chat.error { Text(message).foregroundStyle(.red) }
                 if loading || chat.busy { ProgressView() }
                 switch panel {
+                case .transfers: transfers
                 case .related: RelatedSessions(chat: chat, space: space)
                 case .commands: commands
                 case .files: files
@@ -41,6 +42,31 @@ struct ChatTools: View {
                 get: { mode != 0 }, set: { if !$0 { mode = 0 } }), titleVisibility: .visible) {
                 Button("确认更改", role: .destructive) { update("runtime_mode", mode) }
             }
+        }
+    }
+
+    private var transfers: some View {
+        Section {
+            ForEach(chat.transfers) { item in
+                Button {
+                    if item.uploading { chat.draft += (chat.draft.isEmpty ? "" : "\n") + "@" + item.reference + " " }
+                    chat.panel = nil
+                    if !item.uploading { chat.download(item.reference, name: item.name, expected: item.hash) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: item.uploading ? "arrow.up" : "arrow.down")
+                        VStack(alignment: .leading) {
+                            Text(item.name).lineLimit(1).truncationMode(.middle)
+                            Text(ByteCountFormatter.string(fromByteCount: Int64(item.total), countStyle: .file))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(item.uploading ? "引用" : "重新下载").font(.footnote)
+                    }
+                }.disabled(chat.busy || (item.uploading && !chat.canWrite))
+            }
+        } footer: {
+            Text("最近 30 条成功记录，离开会话后清除。重新下载需要连接工作站。")
         }
     }
 

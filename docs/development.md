@@ -22,7 +22,7 @@ Packages/SidekickKit/           当前由 XcodeGen 直接编入应用，后续�
     Domain/                     值类型、仓库协议、业务错误
     Session/                    会话协调、重连调度、订阅生命周期
     Transport/                  URLSession、Relay、UniFFI 适配
-    Store/                      GRDB、迁移、Keychain 适配
+    Store/                      SQLite3 草稿与离线副本、Keychain 适配
   Tests/                        与 Sources 中目标同名并追加 Tests
 Rust/                           独立 Cargo 包
   proto/remote.proto            固定的 V3 协议副本
@@ -30,7 +30,7 @@ Rust/                           独立 Cargo 包
   src/lib.rs                    UniFFI、prost-reflect 与互操作测试
 Generated/                      scripts/wire 生成的绑定与目标静态库，不纳入版本控制
 Resources/Assets.xcassets/      主屏幕图标的标准、深色和着色版本
-Tests/                          RelayContract、ChatContract、RemoteContract 命令行测试
+Tests/                          登录、消息、远程会话与 SQLite 命令行测试
 UITests/                        按用户流程组织的 XCUITest
 scripts/                        工程生成、构建和验证脚本
 project.yml                     XcodeGen 工程定义
@@ -44,8 +44,8 @@ docs/                           设计决策、开发规范、构建与安装
 
 - App 负责构造和注入依赖，持有应用级服务。Features 通过 Domain 定义的接口调用服务。Session 接受注入的传输、存储接口。Transport 和 Store 各自实现接口，互不引用。Domain 不导入 SwiftUI、GRDB 或生成的绑定。
 - Workspace 持有窗口导航状态，通过稳定的会话 ID 打开 Chat。离线演示使用 DemoSession。RemoteWorkspace 通过 RemoteChat 与 ChatChannel 驱动真实对话。两者共用 ConversationView。
-- 窗口选择使用 @SceneStorage，控件临时状态使用 @State。会话数据由共享服务拥有。当前演示用 @AppStorage 保存非敏感草稿，远程文字草稿保存在工作站窗口内存中。令牌和私钥只进 Keychain。
-- Rust 解析和验证传输帧。Swift Session 维护网络连接，Timeline 合并历史和实时事件。持久化游标留待数据库接入后实现。端到端示例见[会话恢复规则](architecture.md#v3-连接与恢复)。
+- 窗口选择使用 @SceneStorage，控件临时状态使用 @State。会话数据由共享服务拥有。当前演示用 @AppStorage 保存非敏感草稿，远程聊天文字草稿写入 DeviceLibrary。令牌和私钥只进 Keychain。
+- Rust 解析和验证传输帧。Swift Session 维护网络连接，Timeline 合并历史和实时事件。手动保存的副本不推进同步游标。端到端示例见[会话恢复规则](architecture.md#v3-连接与恢复)。
 
 ## Swift 范式
 

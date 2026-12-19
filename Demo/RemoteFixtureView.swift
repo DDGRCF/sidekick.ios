@@ -40,7 +40,7 @@ struct RemoteFixtureView: View {
                 ["seq": "2", "role": 2, "id": "a", "parts": [
                     ["text": ["text": "保留选中的会话，窗口变窄时优先显示正文。返回列表后，再把焦点交还给侧栏。"]],
                     ["text": ["text": "~~~swift\nif selection != nil {\n    column = .detail\n}\n~~~"]],
-                    ["text": ["text": "我可以运行聊天测试，检查切换会话后草稿是否保留。"]]]]
+                    ["text": ["text": "**还需验证**\n\n- [x] 窄屏优先显示正文\n- [ ] 切换会话后恢复草稿"]]]]
             ]
             return ["messages": rows]
         case "get_session_config": return ["model": "测试模型", "context_usage": ["percent": 18]]

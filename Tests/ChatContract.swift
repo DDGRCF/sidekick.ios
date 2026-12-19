@@ -20,6 +20,10 @@ struct ChatContract {
         for draft in ["", "user@example.com", "正文 /tmp", "/usr/bin", "已选 @README.md "] {
             precondition(ComposerToken(draft) == nil)
         }
+        let formatted = ProseSection.parse("# 结论\n\n- [x] 完成\n> 摘要\n> 第二行\n1. 检查\n\nA | B\n:---|---:\nC\\|D | E")
+        precondition(formatted == [.heading(1, "结论"), .task(true, "完成"), .quote("摘要\n第二行"),
+                                   .listItem("1.", "检查"), .table([["A","B"],["C|D","E"]])])
+        precondition(ProseSection.parse("x | y\n非表格") == [.paragraph("x | y\n非表格")])
         var timeline = Timeline()
         let live: Fields = ["seq": "10", "id": "m10", "role": 2, "conversation_id": "a",
                             "parts": [["text": ["text": "新回复\n~~~swift\nlet value = 7\n~~~"]]]]

@@ -78,6 +78,9 @@ struct RemoteWorkspaceView: View {
         .onChange(of: column) { _, current in
             if current == .sidebar { space.select(nil) }
         }
+        .onChange(of: phase) { _, value in
+            if value != .active { space.chat?.flushDraft() }
+        }
         .overlay { if phase != .active { SidekickStyle.paper.ignoresSafeArea() } }
     }
 

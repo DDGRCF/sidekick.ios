@@ -40,6 +40,11 @@ struct StationsView: View {
             } footer: {
                 Label(account.address, systemImage: "lock").font(.footnote.monospaced())
             }
+            if let library = account.library {
+                NavigationLink { OfflineThreads(library: library) } label: {
+                    Label("离线副本", systemImage: "tray")
+                }
+            }
         }
         .navigationTitle("工作站")
         .disabled(busy || account.busy)
@@ -53,7 +58,7 @@ struct StationsView: View {
                 }.disabled(account.busy || busy)
             }
         }
-        .confirmationDialog("退出并移除本机登录凭据和配对记录？", isPresented: $confirmLogout, titleVisibility: .visible) {
+        .confirmationDialog("退出并移除本机登录凭据、配对记录、草稿和离线副本？", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) { Task { await account.logout() } }
         }
         .sheet(isPresented: $pairing, onDismiss: {

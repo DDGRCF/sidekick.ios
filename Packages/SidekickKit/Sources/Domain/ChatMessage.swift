@@ -1,9 +1,9 @@
 import Foundation
 
-struct ChatMessage: Identifiable, Sendable {
-    enum Role: Sendable { case user, assistant, system, tool }
+struct ChatMessage: Identifiable, Codable, Sendable {
+    enum Role: Codable, Sendable { case user, assistant, system, tool }
 
-    enum Block: Sendable {
+    enum Block: Codable, Sendable {
         case text(String)
         case detail(title: String, content: String)
         case media(id: String, name: String, hash: Data)

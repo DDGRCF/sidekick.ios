@@ -2,10 +2,12 @@ import SwiftUI
 
 struct ConversationView: View {
     let session: DemoSession?
+    private var offline: SavedThread?
+    private var savedMessages: [ChatMessage] = []
     let remote: RemoteChat?
     let space: RemoteWorkspace?
     @State private var follow = true
-    private var messages: [ChatMessage] { remote?.timeline.messages ?? session?.messages ?? [] }
+    private var messages: [ChatMessage] { remote?.timeline.messages ?? session?.messages ?? savedMessages }
     @Environment(\.horizontalSizeClass) private var width
     @AppStorage private var quoteID: String
     @State private var searching = false
@@ -28,6 +30,15 @@ struct ConversationView: View {
         _quoteID = AppStorage(wrappedValue: "", "demo.unused")
     }
 
+    init(copy: SavedThread, messages: [ChatMessage]) {
+        session = nil
+        remote = nil
+        space = nil
+        offline = copy
+        savedMessages = messages
+        _quoteID = AppStorage(wrappedValue: "", "demo.unused")
+    }
+
     private var currentHit: String? {
         hits.indices.contains(position) ? hits[position] : nil
     }
@@ -38,6 +49,8 @@ struct ConversationView: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     if let remote {
                         TranscriptHeader(chat: remote)
+                    } else if let offline {
+                        Text("离线副本 · \(offline.savedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
                     } else if let session {
                         Text(session.title)
                         .font(.title.weight(.semibold))
@@ -59,7 +72,7 @@ struct ConversationView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(remote?.entry.label ?? "本地演示")
+            .navigationTitle(remote?.entry.label ?? offline?.title ?? "本地演示")
             .navigationBarTitleDisplayMode(.inline)
             .background(SidekickStyle.paper)
             .toolbar {
@@ -128,7 +141,7 @@ struct ConversationView: View {
     private func messageView(_ message: ChatMessage) -> some View {
         let term = message.id == currentHit ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let user = message.role == .user
-        let quotable = remote?.canWrite ?? true
+        let quotable = remote?.canWrite ?? (session != nil)
         return VStack(alignment: .leading, spacing: 8) {
             if !user {
                 HStack(spacing: 8) {
@@ -165,7 +178,7 @@ struct ConversationView: View {
     private func author(_ role: ChatMessage.Role) -> String {
         switch role {
         case .user: "我"
-        case .assistant: remote?.entry.tool ?? "Sidekick"
+        case .assistant: remote?.entry.tool ?? (offline == nil ? "Sidekick" : "回复")
         case .system: "系统"
         case .tool: "工具"
         }
@@ -181,8 +194,7 @@ struct ConversationView: View {
     @ViewBuilder private func content(_ block: ChatMessage.Block, term: String) -> some View {
         switch block {
         case .text(let text):
-            let rich = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-            Text((rich ?? AttributedString(text)).marking(term)).lineSpacing(5).textSelection(.enabled)
+            MessageProse(source: text, term: term)
         case let .code(filename, source):
             CodeSnippet(filename: filename, code: source, query: term)
         case let .detail(title, content):

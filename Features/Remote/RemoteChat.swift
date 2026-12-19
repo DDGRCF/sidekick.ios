@@ -2,10 +2,23 @@ import Foundation
 import Observation
 
 enum ChatPanel: String, Identifiable {
+    case transfers = "本次传输"
     case related = "关联会话"
     case config = "模型与权限", commands = "命令", files = "工作区文件", context = "工作区改动"
     case handover = "交接会话", btw = "旁白追问", request = "等待回复", compact = "压缩上下文"
     var id: String { rawValue }
+}
+
+struct FileTransfer: Identifiable {
+    let id = UUID()
+    let name: String
+    let uploading: Bool
+    var total = 0
+    var completed = 0
+    var cancelled = false
+    var committing = false
+    var reference = ""
+    var hash = Data()
 }
 
 @MainActor @Observable
@@ -23,11 +36,52 @@ final class RemoteChat {
     private(set) var busy = false
     private(set) var conversation: String
     var config: Fields = [:]
-    var draft = ""
+    @ObservationIgnored var saveText: ((String) throws -> Void)?
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    var storageError: String?
+    var draft = "" {
+        didSet {
+            guard saveText != nil, oldValue != draft, !left else { return }
+            pendingSave?.cancel()
+            pendingSave = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                self?.flushDraft()
+            }
+            if draft.isEmpty { flushDraft() }
+        }
+    }
+
+    func flushDraft() {
+        guard pendingSave != nil else { return }
+        pendingSave?.cancel()
+        pendingSave = nil
+        do { try saveText?(draft); storageError = nil }
+        catch { storageError = error.localizedDescription }
+    }
+
     var quote: ChatMessage?
     var error: String?
     var panel: ChatPanel?
     var preview: URL?
+    var progress: FileTransfer?
+    var transfers: [FileTransfer] = []
+
+    func cancelTransfer() {
+        if progress?.committing == false { progress?.cancelled = true }
+    }
+
+    func checkTransfer() throws {
+        guard connected, progress?.cancelled == false else { throw CancellationError() }
+    }
+
+    func recordTransfer(_ reference: String, hash: Data) {
+        guard var item = progress else { return }
+        item.reference = reference
+        item.hash = hash
+        transfers.insert(item, at: 0)
+        transfers = Array(transfers.prefix(30))
+    }
+
     var aside: [[String: String]] = []
     private var generation = 0
     private var subscribed = false
@@ -135,6 +189,8 @@ final class RemoteChat {
     }
 
     func disconnect() {
+        progress?.cancelled = true
+        flushDraft()
         link.event = nil
         connected = false
         subscribed = false
@@ -145,6 +201,7 @@ final class RemoteChat {
     }
 
     func leave() {
+        flushDraft()
         left = true
         link.event = nil
         if subscribed {
@@ -172,6 +229,7 @@ final class RemoteChat {
             defer { busy = false }
             guard !left, connected, channel === link else { return }
             do { try await operation() }
+            catch is CancellationError { return }
             catch { self.error = error.localizedDescription }
         }
     }

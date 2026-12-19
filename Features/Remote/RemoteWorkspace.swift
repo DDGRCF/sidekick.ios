@@ -108,7 +108,12 @@ final class RemoteWorkspace: Identifiable {
         chat = nil
         guard let item, let link else { return }
         let next = RemoteChat(entry: item, link: link)
-        next.draft = drafts[item.id] ?? ""
+        if !item.sessionID.isEmpty, !item.terminal, let library = account.library {
+            let key = draftKey(item)
+            do { next.draft = try library.draft(key) }
+            catch { next.draft = drafts[item.id] ?? ""; next.storageError = error.localizedDescription }
+            next.saveText = { text in try library.saveDraft(text, id: key) }
+        } else { next.draft = drafts[item.id] ?? "" }
         chat = next
     }
 
@@ -161,7 +166,7 @@ final class RemoteWorkspace: Identifiable {
         guard self.link === link, chat === source else { return }
         try activate(row)
         live.removeAll { $0.id == source.entry.id && $0.id != chat?.entry.id }
-        chat?.draft = source.draft
+        if !source.draft.isEmpty { chat?.draft = source.draft }
     }
 
     func activate(_ session: Fields) throws {
@@ -170,6 +175,11 @@ final class RemoteWorkspace: Identifiable {
         scope = 0
         live = [row] + live.filter { $0.id != row.id }
         select(row)
+    }
+
+    private func draftKey(_ item: RemoteEntry) -> String {
+        let key = [station.id, item.tool, item.cwd, item.sessionID, item.conversation]
+        return Data(SHA256.hash(data: Data(key.joined(separator: "\u{0}").utf8))).base64EncodedString()
     }
 
     func storageKey(_ item: RemoteEntry) -> String {

@@ -67,7 +67,8 @@ final class BridgeLink: ChatChannel {
                 }
             } catch { self?.stop() }
         }
-        let hello = try await call("hello", ["agent": "sidekick-ios/0.7.0",
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+        let hello = try await call("hello", ["agent": "sidekick-ios/" + version,
             "capabilities": ["chat_identity_v2", "terminal", "history", "native_pty_v1"]], "hello")
         guard (hello["capabilities"] as? [String])?.contains("chat_identity_v2") == true else { throw LinkError.handshake }
         heartbeat = Task { [weak self, socket] in
