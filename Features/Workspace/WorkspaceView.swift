@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceView: View {
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dismiss) private var dismiss
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var query = ""
     @SceneStorage("session") private var selection: String?
@@ -63,6 +64,9 @@ struct WorkspaceView: View {
             }
             .navigationTitle(showArchived ? "已归档" : "Sidekick")
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("退出演示", systemImage: "xmark") { dismiss() }
+                }
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
                         TerminalMark(size: 24)

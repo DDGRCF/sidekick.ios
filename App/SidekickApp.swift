@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct SidekickApp: App {
+    @State private var account = AccountModel()
+
     var body: some Scene {
         WindowGroup {
-            WorkspaceView()
+            AccountView(account: account)
                 .tint(SidekickStyle.accent)
         }
     }

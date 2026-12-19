@@ -4,7 +4,7 @@ final class WorkspaceTests: XCTestCase {
     @MainActor
     func testArchiveAndRestore() {
         let app = XCUIApplication()
-        app.launch()
+        openDemo(app)
         let row = app.descendants(matching: .any)["recovery"].firstMatch
         let scope = app.buttons["archiveScope"].firstMatch
         let action = app.descendants(matching: .any)["archive-recovery"].firstMatch
@@ -22,7 +22,7 @@ final class WorkspaceTests: XCTestCase {
     @MainActor
     func testDraftSurvivesRelaunch() {
         let app = XCUIApplication()
-        app.launch()
+        openDemo(app)
         let row = app.descendants(matching: .any)["layout"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 12))
         capture("Workspace")
@@ -37,12 +37,34 @@ final class WorkspaceTests: XCTestCase {
         draft.tap()
         draft.typeText("hello")
         app.terminate()
-        app.launch()
+        openDemo(app)
         if !draft.waitForExistence(timeout: 3) {
             row.tap()
         }
         XCTAssertTrue(draft.waitForExistence(timeout: 6))
         XCTAssertEqual(draft.value as? String, "hello")
+    }
+
+    @MainActor
+    private func openDemo(_ app: XCUIApplication) {
+        app.launch()
+        let demo = app.buttons["openDemo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 12))
+        demo.tap()
+    }
+
+    @MainActor
+    func testRejectsInsecureRelay() {
+        let app = XCUIApplication()
+        app.launch()
+        let address = app.textFields["relayAddress"]
+        XCTAssertTrue(address.waitForExistence(timeout: 12))
+        capture("Login")
+        address.tap()
+        address.typeText("/test")
+        app.buttons["githubLogin"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["loginError"].firstMatch
+            .waitForExistence(timeout: 6))
     }
 
     @MainActor

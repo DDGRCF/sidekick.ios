@@ -28,6 +28,9 @@ jobs:
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/generator"
           "$RUNNER_TEMP/generator/xcodegen/bin/xcodegen" generate
+      - name: Verify Relay REST contract
+        if: matrix.target == 'ipa' || matrix.target == 'iPhone'
+        run: scripts/test-relay
       - name: Build and verify
         run: scripts/build "${{ matrix.target }}"
       - uses: actions/upload-artifact@v7.0.2
