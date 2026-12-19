@@ -35,7 +35,7 @@ struct ChatTools: View {
             }
             .navigationTitle(panel.rawValue).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("closeTools") }
             }
             .task(id: panel == .files ? text : "") { await fetch() }
             .confirmationDialog("更改会话权限为「\(modeName(mode))」？", isPresented: Binding(
@@ -174,6 +174,7 @@ struct ChatTools: View {
     }
 
     private func update(_ field: String, _ value: Any) {
+        guard chat.canWrite, !loading, !configurationLocked else { return }
         chat.perform {
             var body = chat.base
             body[field] = value
@@ -191,45 +192,58 @@ struct ChatTools: View {
         }
     }
 
+    private var configurationLocked: Bool {
+        (chat.running || chat.config.flag("is_running")) && !chat.config.flag("supports_mid_turn_config")
+    }
+
     @ViewBuilder private var settings: some View {
         let config = chat.config
-        let models = config.rows("available_models")
+        let options = SessionOptions(config: config)
+        let models = options.models
+        let disabled = chat.busy || loading || configurationLocked || !chat.canWrite
+        if configurationLocked {
+            Text("当前工具需要等回复结束后才能调整设置。").font(.footnote).foregroundStyle(.secondary)
+        }
         Section("模型") {
-            LabeledContent("当前", value: config.string("model"))
+            if !models.contains(where: options.selected), !config.string("model").isEmpty {
+                LabeledContent("当前", value: config.string("model"))
+            }
             ForEach(models.indices, id: \.self) { i in
                 let model = models[i]
-                Button(model.string("name").isEmpty ? model.string("id") : model.string("name")) {
-                    update("model", model.string("id"))
-                }
+                let name = model.string("name").isEmpty ? model.string("id") : model.string("name")
+                Button { update("model", model.string("id")) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        choice(name, active: options.selected(model))
+                        if !model.string("provider").isEmpty {
+                            Text(verbatim: model.string("provider")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }.accessibilityIdentifier("model-" + model.string("id")).disabled(options.selected(model))
             }
-        }.disabled(chat.busy)
-        if let levels = config["available_thinking_levels"] as? [String] {
+            if models.isEmpty && !loading { Text("当前工具未返回可切换的模型").foregroundStyle(.secondary) }
+        }.disabled(disabled)
+        if !options.levels.isEmpty || !config.string("thinking_level").isEmpty {
             Section("推理强度") {
-                ForEach(levels, id: \.self) { value in
+                if options.levels.isEmpty {
+                    LabeledContent("当前", value: config.string("thinking_level"))
+                }
+                ForEach(options.levels, id: \.self) { value in
                     Button { update("thinking_level", value) } label: {
                         choice(value, active: config.string("thinking_level") == value)
-                    }
+                    }.accessibilityIdentifier("level-" + value).disabled(config.string("thinking_level") == value)
                 }
-            }.disabled(chat.busy)
+            }.disabled(disabled)
         }
-        if let modes = config["supported_runtime_modes"] as? [Int] {
+        UsageSections(options: options, quota: space.quota(for: chat))
+        if let modes = config["supported_runtime_modes"] as? [Int], !modes.isEmpty {
             Section("执行权限") {
                 ForEach(modes.filter { (1...4).contains($0) }, id: \.self) { value in
                     Button { mode = value } label: { choice(modeName(value), active: config.number("runtime_mode") == value) }
                 }
-            }.disabled(chat.busy)
+            }.disabled(disabled)
         }
         if !config.string("model").isEmpty {
-            AgentPreferences(chat: chat)
-        }
-        if let quota = config["quota"] as? Fields {
-            Section("额度") {
-                Text(quota.string("summary"))
-                let windows = quota.rows("windows")
-                ForEach(windows.indices, id: \.self) { i in
-                    LabeledContent(windows[i].string("label"), value: "已用 \(windows[i].number("used_percent"))%")
-                }
-            }
+            AgentPreferences(chat: chat).disabled(loading || !chat.canWrite)
         }
     }
 

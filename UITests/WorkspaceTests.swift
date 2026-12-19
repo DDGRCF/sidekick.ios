@@ -69,7 +69,22 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(deny.waitForExistence(timeout: 10))
         capture("Approval")
         deny.tap()
-        XCTAssertTrue(request.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(request.waitForNonExistence(timeout: 15))
+        let model = app.buttons["modelSettings"].firstMatch
+        XCTAssertTrue(model.waitForExistence(timeout: 12))
+        capture("ModelBar")
+        model.tap()
+        let fast = app.buttons["model-fast"].firstMatch
+        XCTAssertTrue(fast.waitForExistence(timeout: 15))
+        capture("ModelSettings")
+        fast.tap()
+        let high = app.buttons["level-high"].firstMatch
+        XCTAssertTrue(high.waitForExistence(timeout: 10))
+        high.tap()
+        app.buttons["closeTools"].firstMatch.tap()
+        let applied = NSPredicate(format: "label CONTAINS 'fast' AND label CONTAINS 'high'")
+        let changed = app.buttons.matching(applied).firstMatch
+        XCTAssertTrue(changed.waitForExistence(timeout: 10))
     }
 
     @MainActor

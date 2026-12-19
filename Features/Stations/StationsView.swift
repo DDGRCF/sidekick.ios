@@ -52,6 +52,8 @@ struct StationsView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("账号", systemImage: "person.crop.circle") {
+                    AppearancePicker().pickerStyle(.menu)
+                    Divider()
                     Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         confirmLogout = true
                     }

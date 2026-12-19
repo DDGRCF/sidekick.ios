@@ -189,17 +189,8 @@ struct RemoteComposer: View {
                 if chat.entry.terminal || chat.dialog.flag("open") { keys }
                 if !chat.entry.terminal, editing.wrappedValue, let token = ComposerToken(chat.draft) {
                     ComposerSuggestions(chat: chat, token: token)
-                } else if chat.requests.isEmpty && !chat.config.string("model").isEmpty {
-                    Button { chat.panel = .config } label: {
-                        HStack(spacing: 6) {
-                            Text(chat.config.string("model")).lineLimit(1)
-                            if let usage = chat.config["context_usage"] as? Fields {
-                                Text("上下文 \(usage.number("percent"))%")
-                            }
-                            Image(systemName: "chevron.down").imageScale(.small)
-                        }.font(.footnote).foregroundStyle(Color.primary.opacity(0.72))
-                            .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                } else if !chat.entry.terminal && chat.requests.isEmpty && !chat.config.string("model").isEmpty {
+                    modelButton
                 }
                 input
             }
@@ -247,6 +238,30 @@ struct RemoteComposer: View {
         }
     }
 
+    private var modelButton: some View {
+        let options = SessionOptions(config: chat.config)
+        let window = QuotaWindow.windows(space.quota(for: chat)).max { $0.used < $1.used }
+        let level = chat.config.string("thinking_level")
+        return Button { chat.panel = .config } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: chat.config.string("model")).truncationMode(.middle)
+                if !level.isEmpty { Text(verbatim: level).foregroundStyle(.secondary) }
+                Image(systemName: "chevron.down").imageScale(.small)
+                Spacer(minLength: 2)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        if let percent = options.contextPercent { Text("上下文 \(percent)%") }
+                        if let window { Text("\(window.label) 余 \(100 - window.used)%") }
+                    }.fixedSize()
+                    if let window { Text("\(window.label) 余 \(100 - window.used)%").fixedSize() }
+                    EmptyView()
+                }.foregroundStyle(.secondary).monospacedDigit()
+            }.font(.footnote).lineLimit(1).padding(.horizontal, 12)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("modelSettings")
+    }
+
     private var input: some View {
         HStack(alignment: .bottom, spacing: 2) {
             Menu {
@@ -259,6 +274,7 @@ struct RemoteComposer: View {
                 Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
             }.accessibilityLabel("添加内容").disabled(chat.busy)
             TextField(chat.entry.terminal ? "输入终端指令" : "发消息", text: $chat.draft, axis: .vertical)
+                .textInputAutocapitalization(chat.entry.terminal ? .never : .sentences)
                 .focused(editing).lineLimit(1...6).padding(.vertical, 11).autocorrectionDisabled()
             if chat.busy {
                 ProgressView().frame(width: 44, height: 44)
@@ -282,9 +298,9 @@ struct RemoteComposer: View {
     private var keys: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
-                ForEach([2, 3, 6, 7, 8, 9, 1, 10], id: \.self) { key in
-                    Button(["", "↵", "Esc", "Tab", "", "", "↑", "↓", "←", "→", "⌃C"][key]) { chat.key(key) }
-                        .buttonStyle(MessageButtonStyle())
+                ForEach([2, 3, 4, 5, 6, 7, 8, 9, 1, 10, 11], id: \.self) { key in
+                    Button(["", "↵", "Esc", "Tab", "⇤", "⌫", "↑", "↓", "←", "→", "⌃C", "⌃D"][key]) { chat.key(key) }
+                        .buttonStyle(MessageButtonStyle()).disabled(chat.busy)
                 }
             }
         }.scrollIndicators(.hidden)

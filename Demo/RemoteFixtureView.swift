@@ -17,6 +17,15 @@ struct RemoteFixtureView: View {
 
 @MainActor private final class FixtureChannel: ChatChannel {
     var event: ((Fields) -> Void)?
+    private var model = "standard"
+    private var level = "medium"
+    private var config: Fields {
+        ["model": model, "thinking_level": level, "context_usage": ["percent": 18],
+         "available_models": [["id": "standard", "name": "标准模型"], ["id": "fast", "name": "快速模型"]],
+         "available_thinking_levels": ["low", "medium", "high"],
+         "quota": ["plan": "测试套餐", "windows": [["label": "5h", "used_percent": 38] as Fields,
+                                                 ["label": "7d", "used_percent": 17] as Fields]] as Fields]
+    }
 
     func call(_ kind: String, _ body: Fields, _ response: String) async throws -> Fields {
         switch kind {
@@ -43,7 +52,11 @@ struct RemoteFixtureView: View {
                     ["text": ["text": "**还需验证**\n\n- [x] 窄屏优先显示正文\n- [ ] 切换会话后恢复草稿"]]]]
             ]
             return ["messages": rows]
-        case "get_session_config": return ["model": "测试模型", "context_usage": ["percent": 18]]
+        case "get_session_config": return config
+        case "set_session_config":
+            if let id = body["model"] as? String { model = id }
+            if let next = body["thinking_level"] as? String { level = next }
+            return config
         case "respond_runtime_request":
             guard body.object("approval").string("decision") == "deny" else { throw LinkError.invalid }
             return [:]

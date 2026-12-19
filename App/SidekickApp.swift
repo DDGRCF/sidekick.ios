@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct SidekickApp: App {
+    @AppStorage("appearance") private var appearance = AppAppearance.system
     @State private var account = AccountModel()
 
     var body: some Scene {
@@ -18,6 +19,7 @@ struct SidekickApp: App {
                 #endif
             }
             .tint(SidekickStyle.accent)
+            .preferredColorScheme(appearance.scheme)
         }
     }
 }

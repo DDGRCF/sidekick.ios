@@ -9,6 +9,18 @@ final class RemoteWorkspace: Identifiable {
     private(set) var link: (any ChatChannel)?
     private var stopChannel: (() -> Void)?
     var tools: [String] = []
+    private var quotas: [String: Fields] = [:]
+
+    func quota(for chat: RemoteChat) -> Fields {
+        SessionOptions(config: chat.config).quota(cached: quotas[chat.entry.tool.lowercased()] ?? [:])
+    }
+
+    private func rememberQuota(_ value: Fields, tool: String) {
+        let key = tool.lowercased()
+        guard !key.isEmpty, !value.isEmpty else { return }
+        if let previous = quotas[key], previous.number("updated_unix_ms") > value.number("updated_unix_ms") { return }
+        quotas[key] = value
+    }
     var folders: [String] = []
     var capabilities: [String] = []
     var live: [RemoteEntry] = []
@@ -40,6 +52,8 @@ final class RemoteWorkspace: Identifiable {
             guard !closing else { throw CancellationError() }
             if secret != nil { try account.remember(station, key: pin, for: device) }
             tools = hello.rows("tools").filter { $0.flag("installed") }.map { $0.string("name") }
+            quotas.removeAll()
+            for item in hello.rows("tools") { rememberQuota(item.object("quota"), tool: item.string("name")) }
             folders = hello.rows("workspaces").map { $0.string("cwd") }
             capabilities = hello["capabilities"] as? [String] ?? []
             link = channel
@@ -95,6 +109,9 @@ final class RemoteWorkspace: Identifiable {
             } else {
                 let result = try await link.call("list_sessions", [:], "sessions")
                 guard current == generation else { return }
+                for (tool, quota) in result.object("tool_quotas") {
+                    if let value = quota as? Fields { rememberQuota(value, tool: tool) }
+                }
                 live = result.rows("sessions").map { RemoteEntry($0) }.filter { !$0.sessionID.isEmpty }
             }
         } catch { if current == generation { self.error = error.localizedDescription } }

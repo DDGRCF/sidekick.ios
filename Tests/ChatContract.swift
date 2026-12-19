@@ -24,6 +24,19 @@ struct ChatContract {
         precondition(formatted == [.heading(1, "结论"), .task(true, "完成"), .quote("摘要\n第二行"),
                                    .listItem("1.", "检查"), .table([["A","B"],["C|D","E"]])])
         precondition(ProseSection.parse("x | y\n非表格") == [.paragraph("x | y\n非表格")])
+        let options = SessionOptions(config: [
+            "model": "a", "context_usage": ["percent": -1],
+            "available_models": [["id": "a", "thinking_levels": ["low","high","high"]] as Fields],
+            "quota": ["plan": "basic", "updated_unix_ms": "123"]])
+        precondition(options.contextPercent == nil && options.levels == ["low", "high"])
+        precondition(options.selected(options.models[0]))
+        precondition(options.quota(cached: ["updated_unix_ms": "120"]).string("plan") == "basic")
+        precondition(options.quota(cached: ["updated_unix_ms": "124", "plan": "pro"]).string("plan") == "pro")
+        let windows = QuotaWindow.windows(["windows": [["label":"5h", "resets_at_unix_sec":"1200"] as Fields,
+            ["used_percent":-1], ["used_percent": 110], ["used_percent":100, "window_minutes":"60"] as Fields]])
+        precondition(windows.count == 2 && windows[0].used == 0 && windows[0].reset?.timeIntervalSince1970 == 1200)
+        precondition(windows[1].used == 100 && windows[1].reset == nil)
+        precondition(SessionOptions(config: ["context_usage": ["percent": 0]]).contextPercent == 0)
         var timeline = Timeline()
         let live: Fields = ["seq": "10", "id": "m10", "role": 2, "conversation_id": "a",
                             "parts": [["text": ["text": "新回复\n~~~swift\nlet value = 7\n~~~"]]]]

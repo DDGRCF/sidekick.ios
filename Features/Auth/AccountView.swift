@@ -43,6 +43,13 @@ struct AccountView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .background(SidekickStyle.paper)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("外观", systemImage: "circle.lefthalf.filled") {
+                            AppearancePicker().pickerStyle(.inline)
+                        }.accessibilityIdentifier("appearance")
+                    }
+                }
             }
         }
         .task { await account.restore() }

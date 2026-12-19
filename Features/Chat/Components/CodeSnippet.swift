@@ -62,6 +62,7 @@ struct CodeSnippet: View {
                     source.padding(20)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .foregroundStyle(.white)
                 .background(SidekickStyle.editor)
                 .navigationTitle(filename)
                 .navigationBarTitleDisplayMode(.inline)
@@ -74,7 +75,6 @@ struct CodeSnippet: View {
                     }
                 }
             }
-            .preferredColorScheme(.dark)
         }
     }
 

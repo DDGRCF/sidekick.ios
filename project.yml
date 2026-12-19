@@ -19,8 +19,8 @@ targets:
         LIBRARY_SEARCH_PATHS: "$(SRCROOT)/Generated"
         OTHER_LDFLAGS: "$(inherited) -lsidekick_wire -lsqlite3"
         INFOPLIST_KEY_NSCameraUsageDescription: "扫描工作站提供的配对二维码。"
-        MARKETING_VERSION: "0.8.0"
-        CURRENT_PROJECT_VERSION: "12"
+        MARKETING_VERSION: "0.9.0"
+        CURRENT_PROJECT_VERSION: "13"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
