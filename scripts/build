@@ -27,7 +27,7 @@ sys.exit("No simulator for " + sys.argv[1])
     mkdir "$package/Payload"
     ditto DerivedData/Build/Products/Release-iphoneos/Sidekick.app "$package/Payload/Sidekick.app"
     binary="$package/Payload/Sidekick.app/Sidekick"
-    xcrun lipo -verify_arch arm64 "$binary"
+    xcrun lipo "$binary" -verify_arch arm64
     xcrun vtool -show-build "$binary" | grep -E 'platform IOS$'
     ditto -c -k --keepParent --norsrc "$package/Payload" Sidekick-unsigned.ipa
     unzip -tq Sidekick-unsigned.ipa
