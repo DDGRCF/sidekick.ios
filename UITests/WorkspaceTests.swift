@@ -75,13 +75,20 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(model.waitForExistence(timeout: 12))
         capture("ModelBar")
         model.tap()
-        let fast = app.buttons["model-fast"].firstMatch
-        XCTAssertTrue(fast.waitForExistence(timeout: 15))
+        let picker = app.buttons["modelPicker"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 15))
+        let slider = app.descendants(matching: .any)["reasoningSlider"].firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 12))
         capture("ModelSettings")
+        picker.tap()
+        let fast = app.buttons["model-fast"].firstMatch
+        XCTAssertTrue(fast.waitForExistence(timeout: 12))
         fast.tap()
-        let high = app.buttons["level-high"].firstMatch
-        XCTAssertTrue(high.waitForExistence(timeout: 10))
-        high.tap()
+        XCTAssertTrue(slider.waitForExistence(timeout: 12))
+        let origin = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.33))
+        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.33))
+        origin.press(forDuration: 0.2, thenDragTo: end)
+        capture("HighReasoning")
         app.buttons["closeTools"].firstMatch.tap()
         let applied = NSPredicate(format: "label CONTAINS 'fast' AND label CONTAINS 'high'")
         let changed = app.buttons.matching(applied).firstMatch

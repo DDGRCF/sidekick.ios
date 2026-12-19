@@ -24,6 +24,14 @@ struct ChatContract {
         precondition(formatted == [.heading(1, "结论"), .task(true, "完成"), .quote("摘要\n第二行"),
                                    .listItem("1.", "检查"), .table([["A","B"],["C|D","E"]])])
         precondition(ProseSection.parse("x | y\n非表格") == [.paragraph("x | y\n非表格")])
+        let scale = ReasoningScale(levels: ["low", "medium", "high"])
+        precondition(scale.value(at: -1) == "low" && scale.value(at: 1.5) == "high")
+        precondition(scale.value(at: 0.49) == "medium" && scale.value(at: 0.75) == "high")
+        precondition(scale.adjacent(to: "medium", step: 1) == "high" && scale.adjacent(to: "low", step: -1) == nil)
+        precondition(scale.position(of: "medium") == 0.5 && scale.position(of: "custom") == nil)
+        precondition(ReasoningScale(levels: []).value(at: 0.5) == nil)
+        precondition(ReasoningScale(levels: ["auto"]).value(at: 1) == "auto")
+        precondition(ReasoningScale.label("vendor") == "vendor")
         let options = SessionOptions(config: [
             "model": "a", "context_usage": ["percent": -1],
             "available_models": [["id": "a", "thinking_levels": ["low","high","high"]] as Fields],

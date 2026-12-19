@@ -11,12 +11,14 @@ struct ChatTools: View {
     @State private var context = true
     @State private var loading = false
     @State private var mode = 0
+    @State private var proposedLevel: String?
+    @State private var choosingModel = false
 
     var body: some View {
         NavigationStack {
             Form {
                 if let message = chat.error { Text(message).foregroundStyle(.red) }
-                if loading || chat.busy { ProgressView() }
+                if panel != .config && (loading || chat.busy) { ProgressView() }
                 switch panel {
                 case .transfers: transfers
                 case .related: RelatedSessions(chat: chat, space: space)
@@ -35,6 +37,9 @@ struct ChatTools: View {
             }
             .navigationTitle(panel.rawValue).navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if panel == .config && (loading || chat.busy) {
+                    ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("closeTools") }
             }
             .task(id: panel == .files ? text : "") { await fetch() }
@@ -184,8 +189,10 @@ struct ChatTools: View {
     }
 
     private func update(_ field: String, _ value: Any) {
-        guard chat.canWrite, !loading, !configurationLocked else { return }
+        guard chat.canWrite, !chat.busy, !loading, !configurationLocked else { return }
         chat.perform {
+            if field == "thinking_level" { proposedLevel = value as? String }
+            defer { proposedLevel = nil }
             var body = chat.base
             body[field] = value
             chat.config = try await chat.link.call("set_session_config", body, "session_config")
@@ -214,35 +221,56 @@ struct ChatTools: View {
         if configurationLocked {
             Text("当前工具需要等回复结束后才能调整设置。").font(.footnote).foregroundStyle(.secondary)
         }
-        Section("模型") {
-            if !models.contains(where: options.selected), !config.string("model").isEmpty {
-                LabeledContent("当前", value: config.string("model"))
-            }
-            ForEach(models.indices, id: \.self) { i in
-                let model = models[i]
-                let name = model.string("name").isEmpty ? model.string("id") : model.string("name")
-                Button { update("model", model.string("id")) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        choice(name, active: options.selected(model))
-                        if !model.string("provider").isEmpty {
-                            Text(verbatim: model.string("provider")).font(.footnote).foregroundStyle(.secondary)
-                        }
+        let current = models.first(where: options.selected) ?? [:]
+        let title = current.string("name").isEmpty ? config.string("model") : current.string("name")
+        Section {
+            Button { choosingModel.toggle() } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "cpu").font(.title3).foregroundStyle(SidekickStyle.accent)
+                        .frame(width: 36, height: 36)
+                        .background(SidekickStyle.accent.opacity(0.12), in: .rect(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: current.string("provider").isEmpty ? chat.entry.tool : current.string("provider"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: title.isEmpty ? "选择模型" : title)
+                            .font(.headline).lineLimit(1).truncationMode(.middle)
                     }
-                }.accessibilityIdentifier("model-" + model.string("id")).disabled(options.selected(model))
+                    Spacer(minLength: 4)
+                    if !models.isEmpty {
+                        Image(systemName: choosingModel ? "chevron.up" : "chevron.up.chevron.down")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("modelPicker").disabled(models.isEmpty)
+            if choosingModel {
+                ForEach(models.indices, id: \.self) { i in
+                    let model = models[i]
+                    let name = model.string("name").isEmpty ? model.string("id") : model.string("name")
+                    Button {
+                        choosingModel = false
+                        if !options.selected(model) { update("model", model.string("id")) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            choice(name, active: options.selected(model))
+                            if !model.string("provider").isEmpty {
+                                Text(verbatim: model.string("provider")).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.accessibilityIdentifier("model-" + model.string("id")).disabled(disabled)
+                }
             }
-            if models.isEmpty && !loading { Text("当前工具未返回可切换的模型").foregroundStyle(.secondary) }
-        }.disabled(disabled)
+        }
         if !options.levels.isEmpty || !config.string("thinking_level").isEmpty {
-            Section("推理强度") {
-                if options.levels.isEmpty {
-                    LabeledContent("当前", value: config.string("thinking_level"))
+            Section {
+                ReasoningControl(scale: ReasoningScale(levels: options.levels),
+                                 selected: proposedLevel ?? config.string("thinking_level"), locked: disabled) {
+                    update("thinking_level", $0)
                 }
-                ForEach(options.levels, id: \.self) { value in
-                    Button { update("thinking_level", value) } label: {
-                        choice(value, active: config.string("thinking_level") == value)
-                    }.accessibilityIdentifier("level-" + value).disabled(config.string("thinking_level") == value)
-                }
-            }.disabled(disabled)
+                .id(config.string("model"))
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
         }
         UsageSections(options: options, quota: space.quota(for: chat))
         if let modes = config["supported_runtime_modes"] as? [Int], !modes.isEmpty {

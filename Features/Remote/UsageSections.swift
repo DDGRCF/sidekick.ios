@@ -6,23 +6,28 @@ struct UsageSections: View {
 
     var body: some View {
         let windows = QuotaWindow.windows(quota)
-        Section("账号额度") {
-            if !quota.string("plan").isEmpty { LabeledContent("套餐", value: quota.string("plan")) }
-            if !quota.string("summary").isEmpty { Text(verbatim: quota.string("summary")) }
-            if windows.isEmpty && quota.string("summary").isEmpty {
-                Text("当前工具尚未提供额度数据").foregroundStyle(.secondary)
-            }
-            ForEach(windows.indices, id: \.self) { index in
-                let item = windows[index]
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent(item.label, value: "剩余 \(100 - item.used)%")
-                    ProgressView(value: Double(100 - item.used), total: 100).accessibilityHidden(true)
-                    if let reset = item.reset {
-                        Text("\(reset.formatted(date: .abbreviated, time: .shortened)) 重置")
-                            .font(.footnote).foregroundStyle(.secondary)
+        Section {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("剩余额度").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if !quota.string("plan").isEmpty {
+                        Text(verbatim: quota.string("plan")).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     }
-                }.padding(.vertical, 4)
-            }
+                }
+                if !quota.string("summary").isEmpty { Text(verbatim: quota.string("summary")) }
+                if windows.isEmpty && quota.string("summary").isEmpty {
+                    Text("当前工具尚未提供额度数据").font(.footnote).foregroundStyle(.secondary)
+                }
+                if !windows.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12, alignment: .leading)],
+                              alignment: .leading, spacing: 16) {
+                        ForEach(windows.indices, id: \.self) { index in
+                            QuotaMeter(window: windows[index])
+                        }
+                    }
+                }
+            }.padding(.vertical, 6)
             let time = quota.number("updated_unix_ms")
             if time > 0 {
                 let date = Date(timeIntervalSince1970: Double(time) / 1000)
@@ -54,5 +59,33 @@ struct UsageSections: View {
 
     @ViewBuilder private func tokens(_ usage: Fields, _ key: String, _ name: String) -> some View {
         if usage.number(key) > 0 { LabeledContent(name, value: usage.number(key).formatted()) }
+    }
+}
+
+private struct QuotaMeter: View {
+    let window: QuotaWindow
+
+    var body: some View {
+        let remaining = 100 - window.used
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().stroke(Color.secondary.opacity(0.16), lineWidth: 4)
+                    Circle().trim(from: 0, to: CGFloat(remaining) / 100)
+                        .stroke(AngularGradient(colors: remaining <= 10 ? [.orange, .red] : [.cyan, .blue, .indigo, .purple],
+                                                center: .center), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }.frame(width: 34, height: 34).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: window.label).font(.caption).foregroundStyle(.secondary)
+                    Text("\(remaining)%").font(.system(.title3, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                }
+            }
+            if let reset = window.reset {
+                Text("\(reset.formatted(date: .abbreviated, time: .shortened)) 重置")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.accessibilityElement(children: .combine)
     }
 }
