@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+args=(-project Sidekick.xcodeproj -scheme Sidekick -derivedDataPath "$PWD/build/DerivedData")
+case "${1:-}" in
+  iPhone|iPad)
+    device=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
+    if ".iOS-" in runtime:
+        for device in devices:
+            if device["name"].startswith(sys.argv[1]):
+                print(device["udid"])
+                sys.exit(0)
+sys.exit("No simulator for " + sys.argv[1])
+' "$1")
+    xcodebuild "${args[@]}" -destination "platform=iOS Simulator,id=$device" \
+      -parallel-testing-enabled NO -resultBundlePath "build/$1-$(date +%s).xcresult" test
+    ;;
+  ipa)
+    xcodebuild "${args[@]}" -destination 'generic/platform=iOS' -configuration Release \
+      CODE_SIGNING_ALLOWED=NO build
+    cd build
+    package=$(mktemp -d "$PWD/package.XXXXXX")
+    mkdir "$package/Payload"
+    ditto DerivedData/Build/Products/Release-iphoneos/Sidekick.app "$package/Payload/Sidekick.app"
+    binary="$package/Payload/Sidekick.app/Sidekick"
+    xcrun lipo -verify_arch arm64 "$binary"
+    xcrun vtool -show-build "$binary" | grep -E 'platform IOS$'
+    ditto -c -k --keepParent --norsrc "$package/Payload" Sidekick-unsigned.ipa
+    unzip -tq Sidekick-unsigned.ipa
+    shasum -a 256 Sidekick-unsigned.ipa > SHA256SUMS
+    git rev-parse HEAD > commit.txt
+    ;;
+  *) echo 'Usage: scripts/build iPhone|iPad|ipa' >&2; exit 2 ;;
+esac

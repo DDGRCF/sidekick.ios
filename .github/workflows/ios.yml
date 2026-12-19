@@ -1,0 +1,45 @@
+name: iOS
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/generator"
+          "$RUNNER_TEMP/generator/xcodegen/bin/xcodegen" generate
+      - name: Test iPhone
+        run: scripts/build iPhone
+      - name: Test iPad
+        if: success() || failure()
+        run: scripts/build iPad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Simulator-results
+          path: build/*.xcresult
+          retention-days: 7
+      - name: Build unsigned device app
+        if: github.event_name != 'pull_request'
+        run: scripts/build ipa
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: Sidekick-unsigned
+          path: |
+            build/Sidekick-unsigned.ipa
+            build/SHA256SUMS
+            build/commit.txt
+          if-no-files-found: error
