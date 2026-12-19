@@ -2,6 +2,13 @@ import Foundation
 
 struct Timeline {
     private var entries: [Int: ChatMessage] = [:]
+    struct Attachment {
+        let size: Int
+        let thumbnail: Data?
+    }
+
+    // Preview hints stay in the live session and are excluded from saved copies.
+    private(set) var attachments: [String: Attachment] = [:]
     private var anchors: [Int: String] = [:]
     private(set) var messages: [ChatMessage] = []
     private(set) var hasMore = false
@@ -29,6 +36,7 @@ struct Timeline {
     mutating func reset() {
         entries.removeAll()
         anchors.removeAll()
+        attachments.removeAll()
         streaming = [:]
         messages = []
         hasMore = false
@@ -48,7 +56,14 @@ struct Timeline {
             case 4: .tool
             default: .system
             }
-            let blocks = row.rows("parts").flatMap(ChatMessage.Block.parse)
+            let parts = row.rows("parts")
+            for part in parts {
+                guard let media = part["media"] as? Fields, !media.string("media_id").isEmpty else { continue }
+                let thumb = media.string("thumbnail")
+                let image = !thumb.isEmpty && thumb.utf8.count <= 350_000 ? Data(base64Encoded: thumb) : nil
+                attachments[media.string("media_id")] = Attachment(size: media.number("size_bytes"), thumbnail: image)
+            }
+            let blocks = parts.flatMap(ChatMessage.Block.parse)
             entries[seq] = ChatMessage(id: "\(seq)/" + row.string("id"), role: role, blocks: blocks)
         }
         messages = entries.keys.sorted().compactMap { entries[$0] }.filter { !$0.blocks.isEmpty }

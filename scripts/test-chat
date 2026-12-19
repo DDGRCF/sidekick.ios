@@ -11,6 +11,11 @@ xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
     Tests/RemoteContract.swift -o build/remote-contract
 build/remote-contract
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/{Domain/ChatMessage,Store/DeviceLibrary}.swift \
+    Packages/SidekickKit/Sources/{Domain/ChatMessage,Store/DeviceLibrary,Store/PreviewFile}.swift \
     Tests/LibraryContract.swift -lsqlite3 -o build/library-contract
 build/library-contract
+xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
+    Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,RemoteEntry}.swift \
+    Packages/SidekickKit/Sources/{Session/ChatChannel,Store/PreviewFile}.swift \
+    Features/Remote/{RemoteChat,RemoteMedia}.swift Tests/MediaContract.swift -o build/media-contract
+build/media-contract

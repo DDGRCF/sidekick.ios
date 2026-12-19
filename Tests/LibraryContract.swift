@@ -7,6 +7,27 @@ import Foundation
         let second = DeviceLibrary(directory: root.appendingPathComponent("second"))
         defer { first.close(); second.close(); try? FileManager.default.removeItem(at: root) }
 
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("文档 1.txt")
+        try Data([1,2,3]).write(to: source)
+        var copy: PreviewFile? = try PreviewFile.copy(from: source)
+        let location = copy!.url
+        try Data([4]).write(to: source)
+        let staged = try Data(contentsOf: location)
+        precondition(copy?.name == "文档 1.txt" && staged == Data([1,2,3]))
+        copy = nil
+        precondition(!FileManager.default.fileExists(atPath: location.path))
+        do {
+            _ = try PreviewFile(data: Data([1]), name: "..")
+            fatalError("Allowed traversal")
+        } catch PreviewFile.Failure.name {}
+        for count in [0, PreviewFile.uploadLimit + 1] {
+            do {
+                _ = try PreviewFile(data: Data(count: count), name: "payload.png")
+                fatalError("Bad preview size accepted")
+            } catch PreviewFile.Failure.size {}
+        }
+        print("Staged attachment snapshot, cleanup and file bounds passed")
         let message = ChatMessage(id: "abc", role: .assistant, blocks: [
             .text("你好"), .code(filename: "Demo.swift", source: "var x = 1"),
             .detail(title: "工具", content: "完成"), .media(id: "m", name: "icon.png", hash: Data([1]))

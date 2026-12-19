@@ -203,8 +203,15 @@ struct ConversationView: View {
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }.font(.subheadline).foregroundStyle(.secondary)
         case let .media(id, name, hash):
-            Button(name, systemImage: "paperclip") { remote?.download(id, name: name, expected: hash) }
-                .disabled(id.isEmpty || remote?.busy != false)
+            let details = remote?.timeline.attachments[id]
+            Button { remote?.download(id, name: name, expected: hash) } label: {
+                HStack(spacing: 8) {
+                    AttachmentLabel(name: name, size: details?.size ?? 0, thumbnail: details?.thumbnail)
+                    if remote != nil { Image(systemName: "arrow.down.circle").foregroundStyle(.secondary) }
+                }
+            }.buttonStyle(.plain)
+                .accessibilityHint(remote == nil ? "离线副本不包含附件" : "下载并预览")
+                .disabled(id.isEmpty || remote?.busy != false || remote?.connected != true)
         }
     }
 }

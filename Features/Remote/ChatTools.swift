@@ -121,7 +121,17 @@ struct ChatTools: View {
         let rows = result.rows("files")
         ForEach(rows.indices, id: \.self) { i in
             let path = rows[i].string("rel_path")
-            Button(path, systemImage: rows[i].flag("is_dir") ? "folder" : "doc") { attach(path) }
+            let folder = rows[i].flag("is_dir")
+            HStack {
+                Button("引用", systemImage: "at") { attach(path) }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .frame(width: 44, height: 44).accessibilityLabel("引用 " + path)
+                NavigationLink {
+                    FileBrowser(chat: chat, path: path, directory: folder) { attach($0) }
+                } label: {
+                    Label(path, systemImage: folder ? "folder" : "doc").lineLimit(2).truncationMode(.middle)
+                }
+            }
         }
         if result.flag("truncated") { Text("仅显示部分结果，请缩小搜索范围。") }
     }

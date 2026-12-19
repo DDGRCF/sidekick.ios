@@ -3,26 +3,8 @@ import CryptoKit
 import UniformTypeIdentifiers
 
 extension RemoteChat {
-    func upload(_ url: URL) {
-        perform {
-            self.progress = FileTransfer(name: url.lastPathComponent, uploading: true)
-            defer { self.progress = nil }
-            let bytes = try await Task.detached(priority: .userInitiated) {
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let file = try FileHandle(forReadingFrom: url)
-                defer { try? file.close() }
-                let limit = 16 * 1024 * 1024
-                guard let bytes = try file.read(upToCount: limit + 1), !bytes.isEmpty, bytes.count <= limit
-                else { throw LinkError.limit }
-                return bytes
-            }.value
-            try await self.transfer(bytes, name: url.lastPathComponent)
-        }
-    }
-
     func transfer(_ bytes: Data, name: String) async throws {
-        guard canWrite, !bytes.isEmpty, bytes.count <= 16 * 1024 * 1024 else { throw LinkError.limit }
+        guard canWrite, !bytes.isEmpty, bytes.count <= PreviewFile.uploadLimit else { throw LinkError.limit }
         try checkTransfer()
         progress?.total = bytes.count
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
@@ -51,7 +33,8 @@ extension RemoteChat {
             if last {
                 let relative = reply.string("rel_path")
                 guard reply.bytes("sha256_plain") == digest, relative.hasPrefix(".sidekick/attachments/"),
-                      !relative.contains("/../") else { throw LinkError.invalid }
+                      !relative.split(separator: "/").contains(".."),
+                      !relative.contains(where: { $0.isNewline }) else { throw LinkError.invalid }
                 recordTransfer(relative, hash: digest)
                 draft += (draft.isEmpty ? "" : "\n") + "@" + relative + " "
             }
@@ -66,12 +49,14 @@ extension RemoteChat {
             var bytes = Data()
             var hash = expected
             var total = 0
+            var mime = ""
             while true {
                 guard self.connected && self.link === channel else { throw LinkError.offline }
                 let reply = try await channel.call("get_media",
                     ["media_id": id, "offset": String(bytes.count), "limit": 1024 * 1024], "media")
                 try self.checkTransfer()
                 if bytes.isEmpty {
+                    mime = reply.string("mime_type")
                     total = reply.number("total_size")
                     if hash.isEmpty { hash = reply.bytes("sha256_plain") ?? Data() }
                 }
@@ -87,11 +72,25 @@ extension RemoteChat {
             guard bytes.count == total, Data(SHA256.hash(data: bytes)) == hash, self.connected
             else { throw LinkError.invalid }
             let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-            let filename = (name as NSString).lastPathComponent
+            var filename = (name as NSString).lastPathComponent
             guard !["", ".", "..", "/"].contains(filename) else { throw LinkError.invalid }
+            if (filename as NSString).pathExtension.isEmpty,
+               let suffix = UTType(mimeType: mime)?.preferredFilenameExtension {
+                filename += "." + suffix
+            }
             let file = folder.appendingPathComponent(filename)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try bytes.write(to: file, options: [.atomic, .completeFileProtection])
+            do {
+                #if os(iOS)
+                try bytes.write(to: file, options: [.atomic, .completeFileProtection])
+                #else
+                try bytes.write(to: file, options: .atomic)
+                #endif
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
+            }
+            self.clearPreview()
             self.recordTransfer(id, hash: hash)
             self.preview = file
         }

@@ -125,7 +125,8 @@ struct RemoteComposer: View {
     let jump: (String) -> Void
     @State private var importing = false
     @State private var photos = false
-    @State private var photo: PhotosPickerItem?
+    @State private var pickedPhotos: [PhotosPickerItem] = []
+    @State private var selection: AttachmentSelection?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -199,20 +200,26 @@ struct RemoteComposer: View {
         .frame(maxWidth: SidekickStyle.readingWidth).frame(maxWidth: .infinity)
         .background(SidekickStyle.paper)
         .sheet(item: $chat.panel) { panel in ChatTools(panel: panel, chat: chat, space: space) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
-            do { chat.upload(try result.get()) } catch { chat.error = error.localizedDescription }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            do {
+                let urls = try result.get()
+                guard !urls.isEmpty else { return }
+                guard urls.count <= 6 else { throw LinkError.rejected("一次最多选择 6 个附件，请分批添加。") }
+                selection = AttachmentSelection(files: urls)
+            } catch { chat.error = error.localizedDescription }
         }
-        .photosPicker(isPresented: $photos, selection: $photo, matching: .images)
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
-            photo = nil
-            chat.perform {
-                chat.progress = FileTransfer(name: "照片", uploading: true)
-                defer { chat.progress = nil }
-                guard let bytes = try await item.loadTransferable(type: Data.self) else { throw LinkError.invalid }
-                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                try await chat.transfer(bytes, name: "Photo." + ext)
-            }
+        .photosPicker(isPresented: $photos, selection: $pickedPhotos, maxSelectionCount: 6,
+                      selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            selection = AttachmentSelection(photos: items)
+            pickedPhotos = []
+        }
+        .sheet(item: $selection) { items in
+            AttachmentReview(chat: chat, selection: items)
+        }
+        .onChange(of: chat.canWrite) { _, active in
+            if !active { selection = nil }
         }
         .quickLookPreview(Binding(get: { chat.preview }, set: { if $0 == nil { chat.clearPreview() } }))
     }
@@ -265,8 +272,8 @@ struct RemoteComposer: View {
     private var input: some View {
         HStack(alignment: .bottom, spacing: 2) {
             Menu {
-                Button("上传照片", systemImage: "photo") { photos = true }
-                Button("上传文件", systemImage: "paperclip") { importing = true }
+                Button("选择照片", systemImage: "photo") { photos = true }
+                Button("选择文件", systemImage: "paperclip") { importing = true }
                 Button("引用工作区文件", systemImage: "at") { chat.panel = .files }
                 Button("命令", systemImage: "slash.circle") { chat.panel = .commands }
                 Button("旁白追问", systemImage: "bubble.left") { chat.panel = .btw }

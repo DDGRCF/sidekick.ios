@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook
 
 struct FileBrowser: View {
     let chat: RemoteChat
@@ -8,6 +9,9 @@ struct FileBrowser: View {
     @State private var rows: [Fields] = []
     @State private var bytes = Data()
     @State private var more = false
+    @State private var binary = false
+    @State private var document: PreviewFile?
+    @State private var preview: URL?
     @State private var loading = false
     @State private var error: String?
 
@@ -28,7 +32,9 @@ struct FileBrowser: View {
                 }
             } else {
                 Button("引用文件", systemImage: "at") { attach(path) }
-                if !bytes.isEmpty {
+                if let document {
+                    Button("预览文件", systemImage: "eye") { preview = document.url }
+                } else if !binary && !bytes.isEmpty {
                     CodeSnippet(filename: (path as NSString).lastPathComponent, code: String(decoding: bytes, as: UTF8.self),
                                 query: "")
                 }
@@ -37,7 +43,8 @@ struct FileBrowser: View {
         }
         .navigationTitle(path.isEmpty ? "工作区" : (path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
-        .task { if bytes.isEmpty && rows.isEmpty { await read() } }
+        .quickLookPreview($preview)
+        .task { if bytes.isEmpty && rows.isEmpty && document == nil { await read() } }
     }
 
     private func read() async {
@@ -51,15 +58,27 @@ struct FileBrowser: View {
                 rows = response.rows("entries")
                 if response.flag("truncated") { error = "仅显示部分目录项，请使用搜索。" }
             } else {
-                fields["offset"] = String(bytes.count)
-                fields["limit"] = 32 * 1024
-                let page = try await chat.link.call("read_file", fields, "read_file_resp")
-                guard !page.flag("is_binary") else { throw LinkError.rejected("仅支持预览文本文件。") }
-                guard let data = page.bytes("data"), bytes.count + data.count == page.number("next_offset")
-                else { throw LinkError.invalid }
-                bytes.append(data)
-                more = !page.flag("eof") && !data.isEmpty && bytes.count < 256 * 1024
-                if !more && !page.flag("eof") { error = "已达到文本预览上限。" }
+                repeat {
+                    try Task.checkCancellation()
+                    fields["offset"] = String(bytes.count)
+                    fields["limit"] = 32 * 1024
+                    let page = try await chat.link.call("read_file", fields, "read_file_resp")
+                    binary = binary || page.flag("is_binary")
+                    let limit = 256 * 1024
+                    guard let data = page.bytes("data"), bytes.count + data.count == page.number("next_offset"),
+                          bytes.count + data.count <= limit else { throw LinkError.invalid }
+                    if binary && (page.flag("truncated") || page.number("total_size") > limit) {
+                        throw LinkError.rejected("工作区二进制文件无法完整读取，仍可引用。")
+                    }
+                    bytes.append(data)
+                    more = !page.flag("eof") && !data.isEmpty && bytes.count < limit
+                    if !more && !page.flag("eof") { error = "已达到文件预览上限。" }
+                    if binary && page.flag("eof") {
+                        guard bytes.count == page.number("total_size") else { throw LinkError.invalid }
+                        document = try PreviewFile(data: bytes, name: path)
+                        bytes.removeAll()
+                    }
+                } while binary && more
             }
         } catch { self.error = error.localizedDescription }
     }

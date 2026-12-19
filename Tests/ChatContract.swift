@@ -37,6 +37,13 @@ struct ChatContract {
         precondition(windows.count == 2 && windows[0].used == 0 && windows[0].reset?.timeIntervalSince1970 == 1200)
         precondition(windows[1].used == 100 && windows[1].reset == nil)
         precondition(SessionOptions(config: ["context_usage": ["percent": 0]]).contextPercent == 0)
+        var received = Timeline()
+        let media: Fields = ["media_id": "one", "filename": "图.png", "size_bytes": "128", "thumbnail": "AQID"]
+        received.merge([["seq": 1, "id": "file", "role": 2, "parts": [["media": media]]]], conversation: "a")
+        precondition(received.attachments["one"]?.size == 128 && received.attachments["one"]?.thumbnail == Data([1,2,3]))
+        precondition(received.messages.first?.markdown == "图.png")
+        received.reset()
+        precondition(received.attachments.isEmpty)
         var timeline = Timeline()
         let live: Fields = ["seq": "10", "id": "m10", "role": 2, "conversation_id": "a",
                             "parts": [["text": ["text": "新回复\n~~~swift\nlet value = 7\n~~~"]]]]
