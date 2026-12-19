@@ -4,7 +4,8 @@ struct CodeSnippet: View {
     let filename: String
     let code: String
     @State private var expanded = false
-    @State private var copied = false
+    @State private var copiedAt: Int?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,19 +27,20 @@ struct CodeSnippet: View {
                 .accessibilityIdentifier("expandCode")
                 Button {
                     UIPasteboard.general.string = code
-                    copied = true
+                    copiedAt = UIPasteboard.general.changeCount
                 } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    Image(systemName: copiedAt == nil ? "doc.on.doc" : "checkmark")
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(copied ? "已复制" : "复制代码")
+                .accessibilityLabel(copiedAt == nil ? "复制代码" : "已复制")
                 .accessibilityIdentifier("copyCode")
-                .task(id: copied) {
-                    guard copied else { return }
-                    try? await Task.sleep(for: .seconds(5))
-                    if !Task.isCancelled { copied = false }
+                .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+                    checkClipboard()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { checkClipboard() }
                 }
             }
             .padding(.leading, 16)
@@ -71,6 +73,10 @@ struct CodeSnippet: View {
             }
             .preferredColorScheme(.dark)
         }
+    }
+
+    private func checkClipboard() {
+        if let copiedAt, copiedAt != UIPasteboard.general.changeCount { self.copiedAt = nil }
     }
 
     private var source: some View {
