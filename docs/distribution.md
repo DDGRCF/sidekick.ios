@@ -1,17 +1,17 @@
 # Linux 开发、云端构建与免费自签
 
-目标是开发者无需持有 Mac，使用个人 Apple 账号在自己的设备上测试。以下为拟建流程，尚无可下载产物。
+开发者可使用 Linux 和个人 Apple 账号在自己的设备上测试。GitHub 负责构建，设备负责签名。首次真机安装和续签仍需在设备上验证。
 
-## GitHub Actions 构建计划
+## GitHub Actions 构建
 
-工作流放在 iOS 仓库。Linux 本地可运行 Rust 测试和协议文件校验。Apple SDK 编译与模拟器测试交给 GitHub 托管的 macOS 运行器。
+[工作流](../.github/workflows/ios.yml)放在 iOS 仓库。Apple SDK 编译与模拟器测试使用 GitHub 托管的 macOS 运行器。
 
 | 触发条件 | 工作与产物 |
 | --- | --- |
-| 拉取请求 | 校验协议摘要、生成工程、运行单元测试及 iPhone 和 iPad 模拟器测试，保存测试报告和失败截图。 |
-| 手动构建 | 在测试通过后，针对 generic/platform=iOS 构建 Release，设置 CODE_SIGNING_ALLOWED=NO。将设备版应用放入 Payload/Sidekick.app，压缩为 Sidekick-unsigned.ipa，附提交号和 SHA-256，上传到 Actions Artifacts。 |
+| 拉取请求 | 生成工程，在 iPhone 和 iPad 模拟器上验证会话导航与重启后的草稿，保存测试报告。 |
+| main 非纯 Markdown 推送或手动构建 | 并行运行两类模拟器测试，同时针对 generic/platform=iOS 构建 Release，设置 CODE_SIGNING_ALLOWED=NO。将设备版应用放入 Payload/Sidekick.app，压缩为 Sidekick-unsigned.ipa，附提交号和 SHA-256，上传到 Actions Artifacts。 |
 
-固定 Xcode、XcodeGen、Rust 和代码生成工具版本，记录构建日志。打包前核对应用和内嵌库均为真机平台，模拟器产物不能用于自签。流程不需要 Apple 账号、签名证书或设备配对文件。测试用模拟 Relay 与虚构会话，避免截图泄露真实数据。
+工作流固定 XcodeGen 版本并校验下载摘要，记录运行器默认 Xcode 版本。打包前核对主程序为 iOS 真机 arm64。流程不需要 Apple 账号、签名证书或设备配对文件。测试仅使用虚构会话。
 
 ## 每台设备首次安装
 

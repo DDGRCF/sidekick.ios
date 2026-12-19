@@ -15,6 +15,7 @@ for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=
                 sys.exit(0)
 sys.exit("No simulator for " + sys.argv[1])
 ' "$1")
+    xcrun simctl bootstatus "$device" -b
     xcodebuild "${args[@]}" -destination "platform=iOS Simulator,id=$device" \
       -parallel-testing-enabled NO -resultBundlePath "build/$1-$(date +%s).xcresult" test
     ;;

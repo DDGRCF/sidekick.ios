@@ -10,7 +10,11 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'pull_request' && '["iPhone","iPad"]' || '["iPhone","iPad","ipa"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Generate Xcode project
@@ -20,22 +24,16 @@ jobs:
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/generator"
           "$RUNNER_TEMP/generator/xcodegen/bin/xcodegen" generate
-      - name: Test iPhone
-        run: scripts/build iPhone
-      - name: Test iPad
-        if: success() || failure()
-        run: scripts/build iPad
+      - name: Build and verify
+        run: scripts/build "${{ matrix.target }}"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.target != 'ipa'
         with:
-          name: Simulator-results
+          name: Simulator-results-${{ matrix.target }}
           path: build/*.xcresult
           retention-days: 7
-      - name: Build unsigned device app
-        if: github.event_name != 'pull_request'
-        run: scripts/build ipa
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
+        if: matrix.target == 'ipa'
         with:
           name: Sidekick-unsigned
           path: |

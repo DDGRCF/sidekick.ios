@@ -2,7 +2,24 @@
 
 面向 iPhone 和 iPad 的原生远程会话客户端。首版目标是在手机上配对工作站、查看历史、发送消息，并在切换网络或回到前台后恢复会话。
 
-**当前处于设计阶段。** 还没有 Xcode 工程、可运行的客户端或 IPA。以下文档描述计划和验收条件。
+**当前为离线演示版。** 可浏览两条示例会话，分别输入并保存草稿。草稿保存在设备的应用偏好设置中，演示版不连接 Relay，也不发送消息。请勿输入敏感信息。
+
+在 [iOS Actions](https://github.com/DDGRCF/sidekick.ios/actions/workflows/ios.yml) 选择成功的 main 构建，下载 Sidekick-unsigned。解压外层 ZIP 后按[免费自签步骤](docs/distribution.md)安装。此包未经 Apple 签名，不能直接点开安装。
+
+## 开发
+
+Linux 上编辑 Swift 和 project.yml，推送后查看 Actions 的构建日志和 Simulator-results。要在 macOS 复现，安装 Xcode 与 XcodeGen 2.49.1，确保有 iPhone 和 iPad 模拟器，在 iOS 仓库根目录执行以下命令。
+
+```sh
+xcodegen generate
+scripts/build iPhone
+scripts/build iPad
+scripts/build ipa
+```
+
+最后一条命令在 build/ 生成设备包、SHA256SUMS 和 commit.txt。模拟器测试使用干净安装的应用，测试报告中附有会话截图。
+
+## 设计与仓库
 
 - [技术栈与协议](docs/architecture.md) 说明 Swift、Rust 的职责和 V3 互操作要求。
 - [构建与免费自签](docs/distribution.md) 说明如何在 Linux 开发、在 GitHub Actions 构建、在设备上安装。
