@@ -1,0 +1,94 @@
+# 目录结构与代码范式
+
+适用于独立检出的 sidekick.ios。路径均相对仓库根目录。当前应用使用一个 Xcode 应用目标，先按职责分目录。标有「规划」的目录在第一个真实使用场景出现时创建，不提交空模块。
+
+## 文件放在哪里
+
+```text
+App/
+  SidekickApp.swift             应用入口、窗口与依赖组装
+Features/
+  Workspace/WorkspaceView.swift 工作站导航、选中会话和分栏
+  Chat/ConversationView.swift   消息阅读和草稿编辑
+  Auth/                         登录与配对（规划）
+Demo/
+  DemoSession.swift             离线样例及演示数据（不含真实凭据）
+DesignSystem/                   跨功能复用的颜色、排版、控件（规划）
+Packages/SidekickKit/           本地 Swift 包（规划）
+  Sources/
+    Domain/                     值类型、仓库协议、业务错误
+    Session/                    会话协调、重连调度、订阅生命周期
+    Transport/                  URLSession、Relay、UniFFI 适配
+    Store/                      GRDB、迁移、Keychain 适配
+  Tests/                        与 Sources 中目标同名并追加 Tests
+Rust/                           Cargo workspace（规划）
+  crates/protocol/              prost、V3 状态机、恢复规则
+  crates/transport/             snow、分块和重组
+  crates/ffi/                   UniFFI 对外接口与错误转换
+  fixtures/                     固定的跨语言互操作向量
+Resources/                      资源目录与字符串目录（规划）
+UITests/                        按用户流程组织的 XCUITest
+scripts/                        工程生成、构建和验证脚本
+project.yml                     XcodeGen 工程定义
+.github/workflows/              CI 入口
+docs/                           设计决策、开发规范、构建与安装
+```
+
+新增同一功能的组件放在 Features/功能名/Components/。只有被多个功能实际复用且语义一致时才提到 DesignSystem。新增顶层源码或资源目录时同步更新 project.yml 的目标。工程文件、派生代码、构建目录和本机签名材料不入库，依赖引入后提交相应锁文件。
+
+## 依赖与状态归属
+
+- App 负责构造和注入依赖，持有应用级服务。Features 通过 Domain 定义的接口调用服务。Session 接受注入的传输、存储接口。Transport 和 Store 各自实现接口，互不引用。Domain 不导入 SwiftUI、GRDB 或生成的绑定。
+- Workspace 持有窗口导航状态，通过稳定的会话 ID 打开 Chat。当前两个视图直接读取 DemoSession，仅用于离线演示。接入真实数据时由 App 选择演示或真实仓库，业务视图不再依赖 Demo。
+- 窗口选择使用 @SceneStorage，控件临时状态使用 @State。会话数据由共享服务拥有。当前演示用 @AppStorage 保存非敏感草稿，真实草稿按 Relay、账号、工作站、会话隔离，写入 Store。令牌和私钥只进 Keychain。
+- Rust 决定协议事件是否有效、缺哪些消息及下一步协议动作。Swift Session 负责安排网络、重试和持久化。只有 Store 事务成功后才推进持久化游标。端到端示例见[会话恢复规则](architecture.md#v3-连接与恢复)。
+
+## Swift 范式
+
+使用四空格缩进。类型名用 UpperCamelCase，属性、函数和枚举成员用 lowerCamelCase。文件以主要类型命名。优先 private，包对外才使用 public。以值类型传递快照，跨并发边界的数据遵循 Sendable。
+
+简单视图直接使用 SwiftUI 状态。存在加载、重试或异步事件时，在同目录新增与页面对应的 Model。以 @MainActor 和 @Observable 声明，视图用 @State 持有，子视图只在需要双向编辑时接收 Binding。通过构造器注入服务，避免全局可变单例。
+
+以下为会话加载的约定示例，类型在引入 Domain 时落地。
+
+```swift
+enum LoadState<Value> {
+    case idle, loading, loaded(Value), failed(String)
+}
+
+@MainActor @Observable
+final class ConversationModel {
+    private(set) var state: LoadState<[Message]> = .idle
+    private let repository: any MessageRepository
+
+    init(repository: any MessageRepository) {
+        self.repository = repository
+    }
+
+    func load(id: ConversationID) async {
+        state = .loading
+        do {
+            let messages = try await repository.history(for: id)
+            try Task.checkCancellation()
+            state = .loaded(messages)
+        } catch {
+            guard !Task.isCancelled else { return }
+            state = .failed("历史加载失败，请重试")
+        }
+    }
+}
+```
+
+在视图使用 `.task(id: conversationID)` 启动加载，切换会话时取消旧任务。相同 ID 的刷新也要取消上一次请求或核对请求代次。长连接由 actor 持有，窗口关闭释放本窗口的订阅。禁止在 body 里启动网络请求或同步读库。错误转为可恢复的用户提示，诊断日志不记录消息正文、二维码、令牌或密钥。
+
+## Rust 与 Swift 边界
+
+Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，返回显式动作和 Result。协议库不直接访问 Apple API、文件或套接字。生产输入解析不能使用 unwrap 或 expect。FFI 层只转换类型、管理句柄并映射错误，禁止让 panic 穿越边界。生成的 prost 类型留在 Rust；向 Swift 暴露稳定的记录、枚举和有界消息批次。
+
+协议变更先更新固定的 proto 来源、提交号、校验值和向量，再实现 Rust 处理、Swift 映射和页面呈现。用 Linux 测试验证分块、错误密钥和断线重放，用 macOS 验证两种目标架构的链接与行为。
+
+## 提交前验证
+
+1. 界面变更覆盖 iPhone 和 iPad，检查紧凑宽度、分屏、动态字体与深浅色。测试使用稳定的 accessibilityIdentifier，不依赖翻译文本或固定睡眠。
+2. 状态变化用 Swift Testing 配合可控的服务替身验证成功、取消、失败和重试。存储变更验证迁移、事务回滚与账号隔离。Rust 模块建立后运行 cargo fmt --check、cargo clippy 和 cargo test。
+3. 构建入口和实际可用命令见 [README](../README.md)。模拟器、未签名 IPA、真机自签分别记录结果。行为或结构变化同步更新本文、相关设计文档与 CHANGELOG。

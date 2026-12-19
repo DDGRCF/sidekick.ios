@@ -24,6 +24,7 @@ scripts/build ipa
 ## 设计与仓库
 
 - [技术栈与协议](docs/architecture.md) 说明 Swift、Rust 的职责和 V3 互操作要求。
+- [目录结构与代码范式](docs/development.md) 规定文件归属、依赖方向、状态管理及测试方式。
 - [构建与免费自签](docs/distribution.md) 说明如何在 Linux 开发、在 GitHub Actions 构建、在设备上安装。
 
 可独立检出，也可在 [sidekick.nvim](https://github.com/DDGRCF/sidekick.nvim) 中作为 `app/ios` 开发。

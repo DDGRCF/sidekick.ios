@@ -8,9 +8,10 @@ case "${1:-}" in
     device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
-    if ".iOS-" in runtime:
+    if ".iOS-" in runtime and int(runtime.split(".iOS-")[1].split("-")[0]) >= 26:
         for device in devices:
             if device["name"].startswith(sys.argv[1]):
+                print(runtime, device["name"], file=sys.stderr)
                 print(device["udid"])
                 sys.exit(0)
 sys.exit("No simulator for " + sys.argv[1])
@@ -27,6 +28,7 @@ sys.exit("No simulator for " + sys.argv[1])
     mkdir "$package/Payload"
     ditto DerivedData/Build/Products/Release-iphoneos/Sidekick.app "$package/Payload/Sidekick.app"
     binary="$package/Payload/Sidekick.app/Sidekick"
+    test "$(plutil -extract MinimumOSVersion raw "$package/Payload/Sidekick.app/Info.plist")" = "26.0"
     xcrun lipo "$binary" -verify_arch arm64
     xcrun vtool -show-build "$binary" | grep -E 'platform IOS$'
     ditto -c -k --keepParent --norsrc "$package/Payload" Sidekick-unsigned.ipa

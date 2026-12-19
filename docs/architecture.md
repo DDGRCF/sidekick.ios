@@ -23,6 +23,8 @@
 
 ## 模块边界
 
+具体目录、代码示例与依赖规则见[开发规范](development.md)。
+
 应用入口位于 App/。后续按登录、工作站、会话列表和聊天拆分 Features/。Swift 负责 URLSession、Keychain、持久化和展示，Rust 核心只消费字节与状态事件，在 Linux 上运行互操作测试。界面通过 Session 读取数据，不直接操作套接字。
 
 长会话先测 SwiftUI 的滚动和内存表现，有瓶颈再评估 UICollectionView。Markdown 先用 AttributedString，代码高亮与终端分别评估 Tree-sitter 和 SwiftTerm。Foundation Models 仅在系统和设备支持时提供可选功能，远程会话不依赖本机模型。
