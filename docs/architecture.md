@@ -1,6 +1,12 @@
 # iOS 与 iPadOS 客户端设计
 
-暂定最低系统为 iOS / iPadOS 17，以便直接使用 Observation。一个应用目标覆盖两类设备。工程生成、Rust 跨平台构建和免费签名先做最小验证，再投入完整界面开发。
+## 2026-12-19 工具链升级
+
+最低系统从 iOS / iPadOS 17 提高到 26.0，两类设备共用一个应用目标。系统导航栏与侧栏采用原生 Liquid Glass，底部草稿编辑区使用 SwiftUI 的 glassEffect。消息正文使用普通背景，避免叠加材质影响阅读。旧系统不能安装升级后的 IPA，免费自签也不会改变最低版本要求。
+
+构建基线为 [Xcode 27.3 (27C47)](https://developer.apple.com/news/releases/release-20261214h/) 和 [Swift 6.4.4](https://forums.swift.org/t/announcing-swift-6-4-4/91745)。工程中 SWIFT_VERSION 保持 6.0，表示 Swift 6 语言模式。编译器随 Xcode 选择，部署版本与 SDK 版本独立。
+
+当前实现限于 SwiftUI 离线会话、草稿和 XCUITest。下表中的网络、数据库和 Rust 核心是后续设计，接入时再引入相应依赖。
 
 ## 技术栈
 
@@ -10,14 +16,16 @@
 | 界面 | SwiftUI、Observation。紧凑宽度用 NavigationStack，宽屏用 NavigationSplitView 展示工作站、会话和对话。按可用宽度切换，保留选择和草稿。 |
 | 状态 | 每个窗口持有自己的导航状态。主线程的 @Observable 模型接收快照，actor 统一管理连接、请求表和重连，避免多窗口重复订阅。 |
 | 登录和网络 | ASWebAuthenticationSession 处理 GitHub OAuth，URLSession 处理 Relay HTTPS 和 WebSocket 二进制消息。需要二次验证时先完成 TOTP。 |
-| 协议 | protoc + SwiftProtobuf 生成 Frame 类型。Swift 负责请求路由、会话订阅和历史恢复。 |
+| 协议 | 计划在 Rust 用 prost 生成 Frame 类型，统一管理分片、请求号、握手和恢复状态机。Swift 通过 UniFFI 接收会话事件，避免两端维护两套协议状态。 |
 | 加密传输 | 首选与服务端一致的 Rust snow，经 UniFFI 暴露握手、分块与加解密，按设备和模拟器分别构建 XCFramework。先用互操作向量验证。 |
 | 本地数据 | Keychain 保存令牌、设备私钥和 Bridge 公钥绑定。GRDB / SQLite 保存会话、消息和同步游标，按 Relay、账号和工作站隔离。 |
 | 测试 | Swift Testing 覆盖协议和状态恢复，cargo test 验证传输层，XCUITest 覆盖两类屏幕和关键操作。 |
 
 ## 模块边界
 
-计划将应用入口放在 App/，界面按登录、工作站、会话列表和聊天拆到 Features/。Packages/ 下分为 Protocol、Transport、Store 和 Session。Rust/ 只处理 Noise 和分块，不持有登录凭据或 UI 状态。界面通过 Session 读取数据，不直接操作套接字。
+应用入口位于 App/。后续按登录、工作站、会话列表和聊天拆分 Features/。Swift 负责 URLSession、Keychain、持久化和展示，Rust 核心只消费字节与状态事件，在 Linux 上运行互操作测试。界面通过 Session 读取数据，不直接操作套接字。
+
+长会话先测 SwiftUI 的滚动和内存表现，有瓶颈再评估 UICollectionView。Markdown 先用 AttributedString，代码高亮与终端分别评估 Tree-sitter 和 SwiftTerm。Foundation Models 仅在系统和设备支持时提供可选功能，远程会话不依赖本机模型。
 
 独立仓库构建不能依赖相邻目录。引入协议时从服务端固定提交复制 proto 和测试向量，记录来源提交及 SHA-256。生成文件不手改。升级时同时核对服务端设计、重新生成类型并运行互操作测试。
 

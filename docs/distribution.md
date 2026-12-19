@@ -11,7 +11,9 @@
 | 拉取请求 | 生成工程，在 iPhone 和 iPad 模拟器上验证会话导航与重启后的草稿，保存测试报告。 |
 | main 非纯 Markdown 推送或手动构建 | 并行运行两类模拟器测试，同时针对 generic/platform=iOS 构建 Release，设置 CODE_SIGNING_ALLOWED=NO。将设备版应用放入 Payload/Sidekick.app，压缩为 Sidekick-unsigned.ipa，附提交号和 SHA-256，上传到 Actions Artifacts。 |
 
-工作流固定 XcodeGen 版本并校验下载摘要，记录运行器默认 Xcode 版本。打包前核对主程序为 iOS 真机 arm64。流程不需要 Apple 账号、签名证书或设备配对文件。测试仅使用虚构会话。
+工作流使用 [xcode-27 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)，通过 DEVELOPER_DIR 选择 Xcode 27.3，记录 Xcode、Swift 与 SDK 版本。固定 XcodeGen 2.49.1 并校验下载摘要。打包前核对主程序为 iOS 真机 arm64 且最低系统为 26.0。流程不需要 Apple 账号、签名证书或设备配对文件。测试仅使用虚构会话。
+
+安装前确认设备已运行 iOS / iPadOS 26 或更新系统。模拟器以运行器上实际可用的系统为准，较新模拟器通过不代表已经在 26.0 真机上验证。
 
 ## 每台设备首次安装
 
