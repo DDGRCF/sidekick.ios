@@ -28,6 +28,7 @@ struct WorkspaceView: View {
                 }
             }
             .listStyle(.sidebar)
+            .tint(SidekickStyle.ink)
             .overlay {
                 if matches.isEmpty { ContentUnavailableView.search(text: query) }
             }

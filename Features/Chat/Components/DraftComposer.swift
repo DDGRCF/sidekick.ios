@@ -14,7 +14,7 @@ struct DraftComposer: View {
             HStack(spacing: 8) {
                 Image(systemName: "square.and.pencil")
                     .foregroundStyle(SidekickStyle.accent)
-                TextField("写下草稿", text: $draft, axis: .vertical)
+                TextField("写下草稿", text: $draft, prompt: Text("写下草稿").foregroundColor(.secondary), axis: .vertical)
                     .focused($editing)
                     .lineLimit(1...5)
                     .accessibilityIdentifier("draft")
