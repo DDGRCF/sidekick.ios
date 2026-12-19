@@ -36,6 +36,13 @@ import Foundation
             """)
         let filtered = SummaryInput.prepare([paste], prior: nil, automatic: false)!
         precondition(filtered.request == "请检查 Settings.swift" && filtered.files == ["Settings.swift"])
+        let sample = [row(1, .user, "iPad 分屏后，怎么让正在读的对话留在前台？"),
+                      row(2, .assistant, "**分屏**\n- [x] 保留选中项\n- [ ] 验证草稿")]
+        let excerpt = SummaryInput.prepare(sample, prior: nil, automatic: false)!.result()
+        precondition(excerpt.title == "iPad 分屏" && excerpt.status.contains("\n- [x]"))
+        let repeated = String(repeating: "请检查适配 iPad 和 iPhone 的分栏模式，并验证 Conversation.swift 中的行为。", count: 50)
+        let clipped = SummaryInput.prepare([row(1, .user, repeated)], prior: nil, automatic: false)!
+        precondition(clipped.request.count == 420 && clipped.files == ["Conversation.swift"])
         let long = (1...250).map { row($0, .assistant, String(repeating: "长输出", count: 300)) }
         let latest = long + [row(251, .user, "标题应保留新问题"), row(252, .assistant, "最新回复")]
         let compact = SummaryInput.prepare(latest, prior: nil, automatic: true)!
@@ -88,6 +95,24 @@ import Foundation
         let deleted = try library.summary("copy/id")
         precondition(deleted == nil && library.summaries.titles["copy/id"] == nil)
         var parked: CheckedContinuation<Void, Never>?
+        var attempts = 0
+        let retry = SummaryStore { batch, _ in
+            attempts += 1
+            if attempts == 1 {
+                await withCheckedContinuation { parked = $0 }
+                throw DeviceLibrary.Failure.unavailable
+            }
+            return batch.result()
+        }
+        let failed = Task { await retry.refresh("other", messages: pair) }
+        while parked == nil { await Task.yield() }
+        let newAnswer = Task { await retry.refresh("other", messages: more, mode: .automatic) }
+        await Task.yield()
+        parked?.resume()
+        await failed.value
+        await newAnswer.value
+        precondition(retry.records["other"]?.covered == 9 && attempts == 2)
+        parked = nil
         let cancelled = SummaryStore(library: library) { batch, _ in
             await withCheckedContinuation { parked = $0 }
             return batch.result()

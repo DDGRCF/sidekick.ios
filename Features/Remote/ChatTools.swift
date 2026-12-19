@@ -193,8 +193,8 @@ struct ChatTools: View {
 
     private func update(_ field: String, _ value: Any) {
         guard chat.canWrite, !chat.busy, !loading, !configurationLocked else { return }
+        if field == "thinking_level" { proposedLevel = value as? String }
         chat.perform {
-            if field == "thinking_level" { proposedLevel = value as? String }
             defer { proposedLevel = nil }
             try await chat.changeConfiguration(field, to: value)
         }

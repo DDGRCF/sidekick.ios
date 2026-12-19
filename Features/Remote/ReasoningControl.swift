@@ -6,7 +6,6 @@ struct ReasoningControl: View {
     let locked: Bool
     let commit: (String) -> Void
     @GestureState private var drag: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var feedback = 0
 
@@ -50,7 +49,7 @@ struct ReasoningControl: View {
         .padding(.horizontal, 10).padding(.vertical, 4)
         .background(style.accent.opacity(style.off ? 0.08 : (style.dark ? 0.14 : 0.11)), in: Capsule())
         .overlay { Capsule().strokeBorder(style.accent.opacity(style.off ? 0.24 : 0.42), lineWidth: 0.75) }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: displayed)
+        .transaction { $0.animation = nil }
     }
 
     private var slider: some View {

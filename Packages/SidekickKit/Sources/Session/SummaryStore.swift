@@ -12,7 +12,7 @@ final class SummaryStore {
     private(set) var records: [String: ConversationSummary] = [:]
     private(set) var progress: [String: String] = [:]
     private(set) var errors: [String: String] = [:]
-    @ObservationIgnored private var runs: [String: (id: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var runs: [String: (id: UUID, latest: Int, task: Task<Void, Never>)] = [:]
 
     init(library: DeviceLibrary? = nil, generate: @escaping Generate = LocalSummaryEngine.generate) {
         self.library = library
@@ -40,7 +40,8 @@ final class SummaryStore {
         load(key)
         while let active = runs[key] {
             await active.task.value
-            guard !Task.isCancelled, let result = records[key], latest > result.covered else { return }
+            // The preceding attempt may have failed or had only an unanswered request.
+            guard !Task.isCancelled, !active.task.isCancelled, latest > active.latest else { return }
         }
         guard !Task.isCancelled else { return }
         if let prior = records[key], latest < prior.covered {
@@ -48,15 +49,10 @@ final class SummaryStore {
             return
         }
         let prior = mode == .full ? nil : records[key]
-        guard let input = SummaryInput.prepare(messages, prior: prior, automatic: automatic) else {
-            if !automatic {
-                errors[key] = prior == nil ? "还没有可用于标题的明确请求。" : "暂无可合并的新内容。"
-            }
-            return
-        }
+        if automatic, let prior, latest == prior.covered && end.id == prior.anchor { return }
         let id = UUID()
         errors[key] = nil
-        progress[key] = input.incremental ? "正在更新概要…" : "正在整理对话…"
+        progress[key] = prior != nil ? "正在更新概要…" : "正在整理对话…"
         let task = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -67,6 +63,19 @@ final class SummaryStore {
             }
             do {
                 try Task.checkCancellation()
+                let preparation = Task.detached(priority: automatic ? .utility : .userInitiated) {
+                    SummaryInput.prepare(messages, prior: prior, automatic: automatic)
+                }
+                let prepared = await withTaskCancellationHandler {
+                    await preparation.value
+                } onCancel: { preparation.cancel() }
+                try Task.checkCancellation()
+                guard let input = prepared else {
+                    if !automatic {
+                        self.errors[key] = prior == nil ? "还没有可用于标题的明确请求。" : "暂无可合并的新内容。"
+                    }
+                    return
+                }
                 let result = try await self.generate(input) { [weak self] text in
                     guard let self, self.runs[key]?.id == id else { return }
                     self.progress[key] = text
@@ -85,7 +94,7 @@ final class SummaryStore {
                 if self.runs[key]?.id == id { self.errors[key] = "更新失败，原有记录已保留。请稍后重试。" }
             }
         }
-        runs[key] = (id, task)
+        runs[key] = (id, latest, task)
         await task.value
     }
 

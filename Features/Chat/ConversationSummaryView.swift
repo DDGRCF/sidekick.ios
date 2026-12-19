@@ -175,6 +175,7 @@ struct ConversationSummaryView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(SidekickStyle.paper)
         .presentationDragIndicator(.visible)
     }
 
@@ -208,7 +209,7 @@ struct ConversationSummaryView: View {
         if !text.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                Text(verbatim: text).lineSpacing(5).textSelection(.enabled)
+                MessageProse(source: text, term: "")
             }
         }
     }

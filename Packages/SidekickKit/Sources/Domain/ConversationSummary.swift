@@ -64,9 +64,36 @@ struct SummaryInput: Sendable {
             }
             return line
         }
-        let prose = lines.joined(separator: " ")
+        return lines.joined(separator: user ? " " : "\n")
+    }
+
+    private static func clip(_ prose: String) -> String {
         if prose.count <= 420 { return prose }
         return String(prose.prefix(280)) + "…" + String(prose.suffix(139))
+    }
+
+    private static let extensions: Set<String> = [
+        "swift", "kt", "kts", "rs", "lua", "go", "proto", "js", "jsx", "ts", "tsx", "py",
+        "md", "json", "yaml", "yml", "toml", "java", "cpp", "css", "html", "xml", "sql", "sh"
+    ]
+
+    /// A clipped suffix can start inside a filename. Inspect complete tokens before shortening the prose.
+    private static func collectFiles(_ prose: String, into files: inout [String]) {
+        guard files.count < 10, prose.utf8.contains(46) else { return }
+        let names = prose.utf8.split { byte in
+            switch byte {
+            case 45, 46, 48...57, 65...90, 95, 97...122: false
+            default: true
+            }
+        }
+        for name in names {
+            guard name.count <= 96, let dot = name.lastIndex(of: 46), dot != name.startIndex else { continue }
+            let suffix = String(decoding: name[name.index(after: dot)...], as: UTF8.self)
+            guard extensions.contains(suffix.lowercased()) else { continue }
+            let file = String(decoding: name, as: UTF8.self)
+            if !files.contains(file) { files.append(file) }
+            if files.count == 10 { return }
+        }
     }
 
     static func prepare(_ messages: [ChatMessage], prior: ConversationSummary?, automatic: Bool) -> Self? {
@@ -83,7 +110,8 @@ struct SummaryInput: Sendable {
         guard latest > boundary else { return nil }
         var rows: [(seq: Int, user: Bool, text: String)] = []
         var files: [String] = []
-        for index in recent {
+        for index in recent.reversed() {
+            if Task.isCancelled { return nil }
             let message = messages[index]
             let seq = sequence(message, index: index)
             guard seq > boundary, message.role == .user || message.role == .assistant else { continue }
@@ -93,7 +121,8 @@ struct SummaryInput: Sendable {
                 case .text(let part):
                     if text.utf8.count < 1800 { text += String(part.prefix(1800)) + "\n" }
                 case .code(let name, _), .media(_, let name, _):
-                    let file = (String(name.prefix(160)) as NSString).lastPathComponent
+                    guard name.utf8.count <= 1024 else { continue }
+                    let file = (name as NSString).lastPathComponent
                     if files.count < 10, file.contains("."), !files.contains(file) { files.append(file) }
                 case .detail: break
                 }
@@ -101,18 +130,12 @@ struct SummaryInput: Sendable {
             let user = message.role == .user
             let cleaned = clean(text, user: user)
             if !cleaned.isEmpty {
-                rows.append((seq, user, cleaned))
-                if files.count < 10 {
-                    for match in cleaned.matches(of: /[\w.-]{1,90}\.(?:swift|kt|rs|lua|js|ts|py|md|json|yml|toml|java|cpp|css|html)\b/) {
-                        let file = String(match.output)
-                        if !files.contains(file) { files.append(file) }
-                        if files.count == 10 { break }
-                    }
-                }
+                collectFiles(cleaned, into: &files)
+                rows.append((seq, user, clip(cleaned)))
             }
         }
-        let question = rows.last { $0.user }
-        let answer = rows.last { !$0.user && $0.seq > (question?.seq ?? boundary) }
+        let question = rows.first { $0.user }
+        let answer = rows.first { !$0.user && $0.seq > (question?.seq ?? boundary) }
         if automatic && (answer == nil || (question == nil && prior?.awaitingReply != true)) { return nil }
         guard let request = question?.text ?? prior.map({ $0.generated ? $0.title : $0.progress }),
               question != nil || answer != nil else { return nil }
@@ -120,7 +143,7 @@ struct SummaryInput: Sendable {
         var prompt = prior.map { "已有概要\n" + String($0.text.prefix(500)) + "\n新增记录\n" } ?? "对话记录\n"
         var room = 1800 - prompt.count
         var picked: [Int: String] = [:]
-        for row in [question, answer].compactMap({ $0 }) + rows.reversed() {
+        for row in [question, answer].compactMap({ $0 }) + rows {
             guard room > 20, picked[row.seq] == nil else { continue }
             let line = (row.user ? "用户 " : "助手 ") + String(row.text.prefix(room - 5)) + "\n"
             picked[row.seq] = line
@@ -132,6 +155,16 @@ struct SummaryInput: Sendable {
                     files: Array(files.prefix(10)), covered: latest, anchor: last.id, incremental: prior != nil)
     }
 
+    private static func titleExcerpt(_ text: String) -> String {
+        let topic = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        guard topic.count > 18 else { return topic.isEmpty ? String(text.prefix(18)) : topic }
+        let clause = topic.prefix { !"，。！？；".contains($0) }
+        if (4...18).contains(clause.count) {
+            return String(clause.count > 5 && clause.hasSuffix("后") ? clause.dropLast() : clause)
+        }
+        return String(topic.prefix(17)) + "…"
+    }
+
     func result(title: String = "", progress: String = "", status: String = "") -> ConversationSummary {
         let proposed = title.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         let evidence = (request + reply).lowercased()
@@ -141,7 +174,7 @@ struct SummaryInput: Sendable {
         }
         let inferred = !progress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let topic = inferred && grounded ? proposed : request
-        return ConversationSummary(title: String(topic.prefix(18)),
+        return ConversationSummary(title: Self.titleExcerpt(topic),
             progress: inferred ? String(progress.prefix(700)) : request,
             status: inferred ? String(status.prefix(500)) : reply,
             files: files, covered: covered, anchor: anchor, updated: Date(), generated: inferred, awaitingReply: reply.isEmpty)
