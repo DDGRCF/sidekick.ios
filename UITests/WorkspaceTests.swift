@@ -2,6 +2,24 @@ import XCTest
 
 final class WorkspaceTests: XCTestCase {
     @MainActor
+    func testArchiveAndRestore() {
+        let app = XCUIApplication()
+        app.launch()
+        let row = app.descendants(matching: .any)["recovery"].firstMatch
+        let scope = app.buttons["archiveScope"].firstMatch
+        let action = app.descendants(matching: .any)["archive-recovery"].firstMatch
+        for _ in 0..<2 {
+            XCTAssertTrue(row.waitForExistence(timeout: 12))
+            row.press(forDuration: 1)
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            action.tap()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+            scope.tap()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+    }
+
+    @MainActor
     func testDraftSurvivesRelaunch() {
         let app = XCUIApplication()
         app.launch()

@@ -4,12 +4,15 @@ struct WorkspaceView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var query = ""
     @SceneStorage("session") private var selection: String?
-    @AppStorage("demo.pinned") private var pinned = ""
+    @SceneStorage("demo.showArchived") private var showArchived = false
+    @AppStorage("demo.pinned") private var pinned = DemoSessionIDs()
+    @AppStorage("demo.archived") private var archived = DemoSessionIDs()
 
     private var matches: [DemoSession] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return DemoSession.examples.filter { session in
-            text.isEmpty || [session.title, session.prompt, session.answer, session.filename, session.code, session.note]
+            guard archived.contains(session.id) == showArchived else { return false }
+            return text.isEmpty || [session.title, session.prompt, session.answer, session.filename, session.code, session.note]
                 .contains { $0.localizedCaseInsensitiveContains(text) }
         }
     }
@@ -17,12 +20,15 @@ struct WorkspaceView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: $selection) {
-                if let favorite = matches.first(where: { $0.id == pinned }) {
-                    Section("置顶") { row(favorite) }
+                let favorites = matches.filter { pinned.contains($0.id) }
+                if !favorites.isEmpty {
+                    Section("置顶") {
+                        ForEach(favorites) { session in row(session) }
+                    }
                 }
-                let others = matches.filter { $0.id != pinned }
+                let others = matches.filter { !pinned.contains($0.id) }
                 if !others.isEmpty {
-                    Section(query.isEmpty ? "本地演示" : "搜索结果") {
+                    Section(query.isEmpty ? (showArchived ? "本地归档" : "本地演示") : "搜索结果") {
                         ForEach(others) { session in row(session) }
                     }
                 }
@@ -30,9 +36,34 @@ struct WorkspaceView: View {
             .listStyle(.sidebar)
             .tint(SidekickStyle.ink)
             .overlay {
-                if matches.isEmpty { ContentUnavailableView.search(text: query) }
+                if matches.isEmpty {
+                    if query.isEmpty {
+                        ContentUnavailableView {
+                            Label(showArchived ? "暂无归档" : "会话已全部归档", systemImage: "archivebox")
+                        } description: {
+                            Text("长按会话即可归档或恢复，草稿会保留。")
+                        } actions: {
+                            Button(showArchived ? "返回会话" : "查看归档", action: switchScope)
+                        }
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
+                }
             }
-            .navigationTitle("Sidekick")
+            .navigationTitle(showArchived ? "已归档" : "Sidekick")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(showArchived ? "返回会话" : "查看归档",
+                           systemImage: showArchived ? "bubble.left.and.bubble.right" : "archivebox",
+                           action: switchScope)
+                        .accessibilityIdentifier("archiveScope")
+                }
+            }
+            .onChange(of: archived) { _, current in
+                if let selection, current.contains(selection) != showArchived {
+                    self.selection = nil
+                }
+            }
             .searchable(text: $query, prompt: "搜索会话或代码")
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
         } detail: {
@@ -40,8 +71,15 @@ struct WorkspaceView: View {
                 ConversationView(session: session)
                     .id(session.id)
                     .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
+                        ToolbarItemGroup(placement: .primaryAction) {
                             pinButton(session)
+                            Menu {
+                                archiveButton(session)
+                                copyIDButton(session)
+                            } label: {
+                                Label("会话操作", systemImage: "ellipsis")
+                            }
+                            .accessibilityIdentifier("sessionActions")
                         }
                     }
             } else {
@@ -65,13 +103,39 @@ struct WorkspaceView: View {
         }
         .accessibilityIdentifier(session.id)
         .swipeActions(edge: .leading) { pinButton(session).tint(SidekickStyle.ink) }
-        .contextMenu { pinButton(session) }
+        .swipeActions(edge: .trailing) { archiveButton(session).tint(SidekickStyle.ink) }
+        .contextMenu {
+            pinButton(session)
+            archiveButton(session)
+            copyIDButton(session)
+        }
+    }
+
+    private func switchScope() {
+        query = ""
+        selection = nil
+        showArchived.toggle()
+    }
+
+    private func archiveButton(_ session: DemoSession) -> some View {
+        let active = archived.contains(session.id)
+        return Button(active ? "移出归档" : "归档会话", systemImage: active ? "tray.and.arrow.up" : "archivebox") {
+            archived.toggle(session.id)
+            if selection == session.id { selection = nil }
+        }
+        .accessibilityIdentifier("archive-" + session.id)
+    }
+
+    private func copyIDButton(_ session: DemoSession) -> some View {
+        Button("复制对话 ID", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = session.id
+        }
     }
 
     private func pinButton(_ session: DemoSession) -> some View {
-        let active = pinned == session.id
+        let active = pinned.contains(session.id)
         return Button(active ? "取消置顶" : "置顶此会话", systemImage: active ? "pin.fill" : "pin") {
-            pinned = active ? "" : session.id
+            pinned.toggle(session.id)
         }
         .accessibilityIdentifier("pin-" + session.id)
     }
