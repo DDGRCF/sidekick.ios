@@ -13,7 +13,7 @@ Features/
   Auth/                         登录与配对（规划）
 Demo/
   DemoSession.swift             离线样例及演示数据（不含真实凭据）
-DesignSystem/                   跨功能复用的颜色、排版、控件（规划）
+DesignSystem/                   跨功能复用的颜色、排版、控件
 Packages/SidekickKit/           本地 Swift 包（规划）
   Sources/
     Domain/                     值类型、仓库协议、业务错误

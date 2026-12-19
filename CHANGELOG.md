@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- 重绘工作站与对话页，支持搜索、单会话置顶、代码复制和草稿预览、复制与清空。
 
 - 升级到 Xcode 27.3 和 iOS / iPadOS 26，草稿编辑区采用原生 Liquid Glass，打包时检查最低系统版本。
 

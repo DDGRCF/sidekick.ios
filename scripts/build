@@ -7,16 +7,23 @@ case "${1:-}" in
   iPhone|iPad)
     device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
+candidates = []
 for runtime, devices in sorted(json.load(sys.stdin)["devices"].items(), reverse=True):
     if ".iOS-" in runtime and int(runtime.split(".iOS-")[1].split("-")[0]) >= 26:
         for device in devices:
             if device["name"].startswith(sys.argv[1]):
-                print(runtime, device["name"], file=sys.stderr)
-                print(device["udid"])
-                sys.exit(0)
-sys.exit("No simulator for " + sys.argv[1])
+                candidates.append((runtime, device))
+if not candidates:
+    sys.exit("No simulator for " + sys.argv[1])
+def preferred(item):
+    name = item[1]["name"]
+    return name.endswith(" Pro") if sys.argv[1] == "iPhone" else "11-inch" in name
+runtime, device = max(candidates, key=preferred)
+print(runtime, device["name"], file=sys.stderr)
+print(device["udid"])
 ' "$1")
     xcrun simctl bootstatus "$device" -b
+    if [[ ${GITHUB_ACTIONS:-} == true && $1 == iPad ]]; then xcrun simctl ui "$device" appearance dark; fi
     xcodebuild "${args[@]}" -destination "platform=iOS Simulator,id=$device" \
       -parallel-testing-enabled NO -resultBundlePath "build/$1-$(date +%s).xcresult" test
     ;;

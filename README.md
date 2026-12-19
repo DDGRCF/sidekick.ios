@@ -4,7 +4,7 @@
 
 **需要 iOS / iPadOS 26.0 或更高版本。** 旧设备可从提交 `4f5b97f` 重新构建支持系统 17 的离线演示版。
 
-当前可浏览两条示例会话，分别输入并保存草稿。草稿保存在设备的应用偏好设置中，演示版不连接 Relay，也不发送消息。请勿输入敏感信息。
+当前可搜索五条示例会话、置顶一条会话、复制代码，分别输入和管理草稿。草稿保存在设备的应用偏好设置中，演示版不连接 Relay，也不发送消息。请勿输入敏感信息。
 
 在 [iOS Actions](https://github.com/DDGRCF/sidekick.ios/actions/workflows/ios.yml) 选择成功的 main 构建，下载 Sidekick-unsigned。解压外层 ZIP 后按[免费自签步骤](docs/distribution.md)安装。此包未经 Apple 签名，不能直接点开安装。
 
