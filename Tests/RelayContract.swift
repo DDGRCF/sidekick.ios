@@ -119,8 +119,8 @@ struct RelayContract {
             }
         }
         guard case .authenticated = try await setup.exchange("direct") else { fatalError("Expected direct login") }
-        let secret = try await setup.enroll(ticket: "setup")
-        precondition(secret == "test-secret")
+        let totpSecret = try await setup.enroll(ticket: "setup")
+        precondition(totpSecret == "test-secret")
         let (_, codes) = try await setup.verify(ticket: "setup", code: "123456", enrolling: true)
         precondition(codes == ["backup"])
         print("Relay contract passed")

@@ -12,7 +12,8 @@ Features/
   Workspace/WorkspaceView.swift 工作站导航、选中会话和分栏
   Chat/ConversationView.swift   消息阅读和草稿编辑
   Auth/                         登录、验证器和恢复码
-  Stations/                     真实工作站列表与退出
+  Stations/                     工作站列表、配对与退出
+  Remote/                       真实会话、输入栏、审批、文件和工作区操作
 Demo/
   DemoSession.swift             离线样例及演示数据（不含真实凭据）
 DesignSystem/                   跨功能复用的颜色、排版、控件
@@ -23,13 +24,13 @@ Packages/SidekickKit/           当前由 XcodeGen 直接编入应用，后续�
     Transport/                  URLSession、Relay、UniFFI 适配
     Store/                      GRDB、迁移、Keychain 适配
   Tests/                        与 Sources 中目标同名并追加 Tests
-Rust/                           Cargo workspace（规划）
-  crates/protocol/              prost、V3 状态机、恢复规则
-  crates/transport/             snow、分块和重组
-  crates/ffi/                   UniFFI 对外接口与错误转换
-  fixtures/                     固定的跨语言互操作向量
+Rust/                           独立 Cargo 包
+  proto/remote.proto            固定的 V3 协议副本
+  src/noise/                    同源 snow、分块和重组
+  src/lib.rs                    UniFFI、prost-reflect 与互操作测试
+Generated/                      scripts/wire 生成的绑定与目标静态库，不纳入版本控制
 Resources/                      资源目录与字符串目录（规划）
-Tests/RelayContract.swift       使用注入的传输执行离线协议测试
+Tests/                          RelayContract、ChatContract、RemoteContract 命令行测试
 UITests/                        按用户流程组织的 XCUITest
 scripts/                        工程生成、构建和验证脚本
 project.yml                     XcodeGen 工程定义
@@ -42,9 +43,9 @@ docs/                           设计决策、开发规范、构建与安装
 ## 依赖与状态归属
 
 - App 负责构造和注入依赖，持有应用级服务。Features 通过 Domain 定义的接口调用服务。Session 接受注入的传输、存储接口。Transport 和 Store 各自实现接口，互不引用。Domain 不导入 SwiftUI、GRDB 或生成的绑定。
-- Workspace 持有窗口导航状态，通过稳定的会话 ID 打开 Chat。当前两个视图直接读取 DemoSession，仅用于离线演示。接入真实数据时由 App 选择演示或真实仓库，业务视图不再依赖 Demo。
-- 窗口选择使用 @SceneStorage，控件临时状态使用 @State。会话数据由共享服务拥有。当前演示用 @AppStorage 保存非敏感草稿，真实草稿按 Relay、账号、工作站、会话隔离，写入 Store。令牌和私钥只进 Keychain。
-- Rust 决定协议事件是否有效、缺哪些消息及下一步协议动作。Swift Session 负责安排网络、重试和持久化。只有 Store 事务成功后才推进持久化游标。端到端示例见[会话恢复规则](architecture.md#v3-连接与恢复)。
+- Workspace 持有窗口导航状态，通过稳定的会话 ID 打开 Chat。离线演示使用 DemoSession。RemoteWorkspace 通过 RemoteChat 与 ChatChannel 驱动真实对话。两者共用 ConversationView。
+- 窗口选择使用 @SceneStorage，控件临时状态使用 @State。会话数据由共享服务拥有。当前演示用 @AppStorage 保存非敏感草稿，远程文字草稿保存在工作站窗口内存中。令牌和私钥只进 Keychain。
+- Rust 解析和验证传输帧。Swift Session 维护网络连接，Timeline 合并历史和实时事件。持久化游标留待数据库接入后实现。端到端示例见[会话恢复规则](architecture.md#v3-连接与恢复)。
 
 ## Swift 范式
 
@@ -52,7 +53,7 @@ docs/                           设计决策、开发规范、构建与安装
 
 简单视图直接使用 SwiftUI 状态。存在加载、重试或异步事件时，在同目录新增与页面对应的 Model。以 @MainActor 和 @Observable 声明，视图用 @State 持有，子视图只在需要双向编辑时接收 Binding。通过构造器注入服务，避免全局可变单例。
 
-以下为会话加载的约定示例，类型在引入 Domain 时落地。
+以下为会话加载的示意代码。
 
 ```swift
 enum LoadState<Value> {
@@ -86,12 +87,12 @@ final class ConversationModel {
 
 ## Rust 与 Swift 边界
 
-Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，返回显式动作和 Result。协议库不直接访问 Apple API、文件或套接字。生产输入解析不能使用 unwrap 或 expect。FFI 层只转换类型、管理句柄并映射错误，禁止让 panic 穿越边界。生成的 prost 类型留在 Rust；向 Swift 暴露稳定的记录、枚举和有界消息批次。
+Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，返回显式动作和 Result。协议库不直接访问 Apple API、文件或套接字。生产输入解析不能使用 unwrap 或 expect。FFI 层只转换类型、管理句柄并映射错误，禁止让 panic 穿越边界。动态 protobuf 类型留在 Rust。向 Swift 传递原字段名 JSON，64 位整数使用十进制字符串，枚举使用数字。
 
 协议变更先更新固定的 proto 来源、提交号、校验值和向量，再实现 Rust 处理、Swift 映射和页面呈现。用 Linux 测试验证分块、错误密钥和断线重放，用 macOS 验证两种目标架构的链接与行为。
 
 ## 提交前验证
 
 1. 界面变更覆盖 iPhone 和 iPad，检查紧凑宽度、分屏、动态字体与深浅色。测试使用稳定的 accessibilityIdentifier，不依赖翻译文本或固定睡眠。
-2. 状态变化用 Swift Testing 配合可控的服务替身验证成功、取消、失败和重试。存储变更验证迁移、事务回滚与账号隔离。Rust 模块建立后运行 cargo fmt --check、cargo clippy 和 cargo test。
+2. 状态变化用 Swift 命令行测试配合可控的服务替身验证成功、取消、失败和重试。存储变更验证迁移、事务回滚与账号隔离。Rust 模块建立后运行 cargo fmt --check、cargo clippy 和 cargo test。
 3. 构建入口和实际可用命令见 [README](../README.md)。模拟器、未签名 IPA、真机自签分别记录结果。行为或结构变化同步更新本文、相关设计文档与 CHANGELOG。

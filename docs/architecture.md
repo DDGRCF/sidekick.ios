@@ -12,7 +12,15 @@
 
 登记前使用 CryptoKit 生成 X25519 设备密钥，仅向 /devices/pair 提交公钥。登记返回的设备令牌、私钥和中继地址整体写入仅限本机解锁时可读的 Keychain 项。GET /devices 仅展示未吊销的 bridge。临近过期或凭据被拒时，通过 /auth/token/refresh 轮换并持久化，只重试一次。多窗口共享 AccountModel，串行处理登录和刷新，避免重放。退出先清除本机凭据，再通知中继注销刷新令牌。离线示例有独立入口。
 
-scripts/test-relay 使用合成输入检查请求路径、响应、错误处理、轮换及跨源隔离。测试不会在真实中继登记设备。真机需要另外核对浏览器回调、自签后钥匙串读写、重启恢复和退出。WebSocket、Noise 配对、远程会话与数据库仍属于后续设计。
+scripts/test-relay 使用合成输入检查请求路径、响应、错误处理、轮换及跨源隔离。测试不会在真实中继登记设备。真机需要另外核对浏览器回调、自签后钥匙串读写、重启恢复和退出。离线数据库仍在规划中。
+
+## 0.7 会话通道
+
+RelayClient 只把登记号或六位码和手机设备 ID 交给中继，一次性 PSK 留在设备端。扫码时先检查中继来源，再检查中继返回的公钥与二维码一致。手动配对使用中继返回的公钥。两种方式均在 Noise 验证和 Hello 完成后才保存绑定。
+
+每次打开工作站使用独立的 BridgeLink。WebSocket 的 L1 注册完成后，二进制消息前 16 字节标识对端。请求按递增编号配对，单写队列保持密文顺序。超时会断开该连接并结束所有未完成请求。重新连接只恢复订阅和最近一页，不自动重放发送或审批。当前同一设备一次使用一个工作站连接。
+
+RemoteChat 对实时消息和历史页按序号合并。订阅前挂接事件处理器，延迟到达的历史页不会覆盖已经收到的同序号消息。分页用最早消息的序号和 ID 作锚点。事件跳号、历史改写及会话身份变化会重取最新页。工作站窗口内的草稿保存在内存，置顶和归档只保存按设备和工作站区分的散列标识。
 
 ## 技术栈
 
@@ -20,12 +28,12 @@ scripts/test-relay 使用合成输入检查请求路径、响应、错误处理�
 | --- | --- |
 | 工程 | Swift 6、XcodeGen、Swift Package Manager。提交工程描述和依赖锁文件，在 macOS 上生成 Xcode 工程。 |
 | 界面 | SwiftUI、Observation。紧凑宽度用 NavigationStack，宽屏用 NavigationSplitView 展示工作站、会话和对话。按可用宽度切换，保留选择和草稿。 |
-| 状态 | 每个窗口持有自己的导航状态。主线程的 @Observable 模型接收快照，actor 统一管理连接、请求表和重连，避免多窗口重复订阅。 |
+| 状态 | 每个窗口持有自己的导航状态。主线程的 @Observable 模型管理界面。BridgeLink 在 MainActor 串行维护请求表和读写任务。 |
 | 登录和网络 | ASWebAuthenticationSession 处理 GitHub OAuth，URLSession 处理 Relay HTTPS 和 WebSocket 二进制消息。需要二次验证时先完成 TOTP。 |
-| 协议 | 计划在 Rust 用 prost 生成 Frame 类型，统一管理分片、请求号、握手和恢复状态机。Swift 通过 UniFFI 接收会话事件，避免两端维护两套协议状态。 |
-| 加密传输 | 首选与服务端一致的 Rust snow，经 UniFFI 暴露握手、分块与加解密，按设备和模拟器分别构建 XCFramework。先用互操作向量验证。 |
-| 本地数据 | Keychain 保存令牌、设备私钥和 Bridge 公钥绑定。GRDB / SQLite 保存会话、消息和同步游标，按 Relay、账号和工作站隔离。 |
-| 测试 | Swift Testing 覆盖协议和状态恢复，cargo test 验证传输层，XCUITest 覆盖两类屏幕和关键操作。 |
+| 协议 | Rust 使用 protox 和 prost-reflect 解析固定的 V3 schema，UniFFI 传输 JSON 字符串与字节。Swift 管理请求号、分页、订阅与事件。 |
+| 加密传输 | 使用与服务端同源的 Rust snow、分块与重组代码，按真机和模拟器分别生成 arm64 静态库。 |
+| 本地数据 | Keychain 保存令牌、设备私钥和 Bridge 公钥绑定。计划用 GRDB / SQLite 保存会话、消息和同步游标，按 Relay、账号和工作站隔离。 |
+| 测试 | Swift 命令行测试覆盖协议和状态恢复，cargo test 验证传输层，XCUITest 覆盖两类屏幕和关键操作。 |
 
 ## 模块边界
 
@@ -44,8 +52,8 @@ scripts/test-relay 使用合成输入检查请求路径、响应、错误处理�
 1. 登录后注册本机。首次配对扫描工作站二维码，核对指纹，通过 XXpsk3 完成握手后固定对端公钥。重连使用 KK。公钥不匹配时停止连接，提示重新核实工作站。两种握手均使用 25519_ChaChaPoly_BLAKE2s，测试向量在 `fixtures/noise/interop_vectors.json`。
 2. 出站按 Frame 序列化、分块、逐块加密、WSS 发送的顺序处理。按 `src/noise/chunk.rs` 限制每块载荷 60,000 字节、单帧 8 MiB、待重组消息 64 条。
 3. `proto/sidekick/v1/remote.proto` 中的 v1 是命名空间。每条新连接都用 `Frame.version = 3`，首个请求 Hello 声明 `chat_identity_v2`。成功前禁止读取历史或执行操作。请求号为递增正数，响应按 reply_to 匹配，事件和单向 Presence 的两个编号都为零。
-4. 首屏用 before_seq = 0，向前翻页用 before_seq。消息与已连续提交的 seq 在同一事务写入，按 conversation_id 隔离。草稿 revision 属于 turn_id，连接内的 event_seq 不能充当恢复游标。
-5. 进入后台时保存草稿和游标，允许连接中断。回到前台后重建连接、清空旧事件水位、重新握手并按 after_seq 补齐。发现缺口先补历史，游标失效则重新获取首屏。发送后断线且结果未知时，先核对历史，由用户决定是否重发。
+4. 首屏用 before_seq = 0，向前翻页用 before_seq。按 conversation_id 隔离消息，同一窗口按请求代次丢弃过期的分页结果。草稿 revision 属于 turn_id，连接内的 event_seq 不能充当恢复游标。
+5. 后台可能中断连接。用户重连后清空旧事件水位、重新握手并获取最新页。持久化游标和按 after_seq 补齐尚未实现。发现缺口先补历史，游标失效则重新获取首屏。发送后断线且结果未知时，先核对历史，由用户决定是否重发。
 
 ## 分阶段验收
 
