@@ -69,11 +69,18 @@ final class WorkspaceTests: XCTestCase {
             XCTAssertLessThanOrEqual(jump.frame.maxY, request.frame.minY)
             XCTAssertFalse(jump.frame.intersects(app.buttons["remoteSend"].firstMatch.frame))
         }
+        let deny = app.buttons["approval-deny"].firstMatch
+        let input = app.descendants(matching: .any)["remoteDraft"].firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 10))
+        XCTAssertTrue(input.waitForExistence(timeout: 8))
+        XCTAssertLessThanOrEqual(deny.frame.maxY, input.frame.minY)
+        XCTAssertTrue(deny.isHittable)
+        capture("Approval")
+        request.tap()
+        XCTAssertTrue(deny.waitForNonExistence(timeout: 8))
         capture("RemoteChat")
         request.tap()
-        let deny = app.buttons["approval-deny"].firstMatch
         XCTAssertTrue(deny.waitForExistence(timeout: 10))
-        capture("Approval")
         deny.tap()
         XCTAssertTrue(request.waitForNonExistence(timeout: 15))
         let model = app.buttons["modelSettings"].firstMatch

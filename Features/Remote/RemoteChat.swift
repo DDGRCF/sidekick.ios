@@ -188,7 +188,7 @@ final class RemoteChat {
             let id = request.string("request_id")
             requests.removeAll { $0.string("request_id") == id }
             if !request.flag("resolved") && !id.isEmpty { requests.append(request) }
-            if requests.isEmpty && panel == .request { panel = nil }
+            if panel == .request && (requests.isEmpty || requests.first?.number("kind") == 1) { panel = nil }
         } else if let updated = event["updated"] as? Fields {
             working = updated.number("activity") == 2
             let next = updated.object("conversation").string("id")

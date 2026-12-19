@@ -161,10 +161,10 @@ struct RemoteComposer: View {
                     }.disabled(chat.busy)
                 }
             } else {
-                if let request = chat.requests.first {
+                if let request = chat.requests.first, request.number("kind") != 1 {
                     Button { chat.panel = .request } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: request.number("kind") == 1 ? "hand.raised.fill" : "questionmark.bubble.fill")
+                            Image(systemName: "questionmark.bubble.fill")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Color.orange)
                                 .frame(width: 32, height: 32)
@@ -193,7 +193,10 @@ struct RemoteComposer: View {
                 if chat.entry.terminal || chat.dialog.flag("open") { keys }
                 if !chat.entry.terminal, editing.wrappedValue, let token = ComposerToken(chat.draft) {
                     ComposerSuggestions(chat: chat, token: token)
-
+                }
+                if let request = chat.requests.first, request.number("kind") == 1 {
+                    InlineApproval(chat: chat, item: request)
+                        .id(request.string("request_id"))
                 }
                 input
             }
@@ -203,8 +206,6 @@ struct RemoteComposer: View {
         .background(SidekickStyle.paper)
         .sheet(item: $chat.panel) { panel in
             ChatTools(panel: panel, chat: chat, space: space)
-                .presentationDetents(panel == .request && chat.requests.first?.number("kind") == 1
-                                     ? [.height(480), .large] : [.large])
                 .presentationDragIndicator(panel == .request ? .visible : .automatic)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
@@ -284,6 +285,7 @@ struct RemoteComposer: View {
             TextField(chat.entry.terminal ? "输入终端指令" : "发消息，或用 @ 引用文件", text: $chat.draft, axis: .vertical)
                 .textInputAutocapitalization(chat.entry.terminal ? .never : .sentences)
                 .focused(editing).lineLimit(1...6).autocorrectionDisabled()
+                .accessibilityIdentifier("remoteDraft")
                 .padding(.horizontal, 12).padding(.top, 12)
             HStack(spacing: 4) {
                 attachmentMenu

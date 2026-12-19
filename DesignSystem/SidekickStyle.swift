@@ -18,6 +18,7 @@ enum SidekickStyle {
 
 struct TerminalMark: View {
     var size: CGFloat = 28
+    var bare = false
 
     var body: some View {
         Canvas { context, bounds in
@@ -27,15 +28,16 @@ struct TerminalMark: View {
             prompt.move(to: CGPoint(x: 7, y: 9))
             prompt.addLine(to: CGPoint(x: 14, y: 16))
             prompt.addLine(to: CGPoint(x: 7, y: 23))
-            context.stroke(prompt, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            context.stroke(prompt, with: .color(bare ? SidekickStyle.ink : .white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             var cursor = Path()
             cursor.move(to: CGPoint(x: 16, y: 23))
             cursor.addLine(to: CGPoint(x: 25, y: 23))
-            context.stroke(cursor, with: .color(Color(red: 0.61, green: 0.93, blue: 0.83)),
+            let mint = bare ? Color(red: 0.09, green: 0.64, blue: 0.57) : Color(red: 0.61, green: 0.93, blue: 0.83)
+            context.stroke(cursor, with: .color(mint),
                            style: StrokeStyle(lineWidth: 3, lineCap: .round))
         }
         .frame(width: size, height: size)
-        .background(SidekickStyle.ink, in: .rect(cornerRadius: size * 0.28))
+        .background(bare ? Color.clear : SidekickStyle.ink, in: .rect(cornerRadius: size * 0.28))
         .accessibilityHidden(true)
     }
 }

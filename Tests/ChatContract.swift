@@ -32,6 +32,9 @@ struct ChatContract {
         precondition(ReasoningScale(levels: []).value(at: 0.5) == nil)
         precondition(ReasoningScale(levels: ["auto"]).value(at: 1) == "auto")
         precondition(ReasoningScale.label("vendor") == "vendor")
+        precondition(scale.dragPosition(selected: "medium", start: 184, location: 184, width: 328, height: 56) == 0.5)
+        precondition(scale.dragPosition(selected: "medium", start: 184, location: 320, width: 328, height: 56) == 1)
+        precondition(scale.dragPosition(selected: "medium", start: 0, location: 0, width: 328, height: 56) == 0)
         let options = SessionOptions(config: [
             "model": "a", "context_usage": ["percent": -1],
             "available_models": [["id": "a", "thinking_levels": ["low","high","high"]] as Fields],

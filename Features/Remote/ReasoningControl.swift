@@ -43,7 +43,7 @@ struct ReasoningControl: View {
             let travel = max(1, geometry.size.width - 2 * radius)
             let center = radius + travel * CGFloat(position ?? 0)
             ZStack(alignment: .leading) {
-                ReasoningTrack(intensity: position ?? 0.5, dragging: drag != nil)
+                ReasoningTrack(intensity: position ?? 0.5, dragging: drag != nil, stops: scale.levels.count)
                     .overlay {
                         if !reduceMotion {
                             Circle().fill(Color.white.opacity(drag == nil ? 0 : 0.38))
@@ -56,7 +56,8 @@ struct ReasoningControl: View {
                     }
                     .clipShape(Capsule())
                 if position != nil {
-                    Circle().fill(.white)
+                    Circle().fill(scheme == .dark ? Color(red: 0.88, green: 0.94, blue: 1) : .white)
+                        .overlay { TerminalMark(size: radius * 1.1, bare: true) }
                         .frame(width: radius * 1.68, height: radius * 1.68)
                         .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
                         .scaleEffect(drag != nil && !reduceMotion ? 1.04 : 1)
@@ -69,10 +70,10 @@ struct ReasoningControl: View {
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .updating($drag) { value, state, _ in
                     guard !locked else { return }
-                    state = min(1, max(0, Double((value.location.x - radius) / travel)))
+                    state = fraction(value, size: geometry.size)
                 }
                 .onEnded { value in
-                    select(scale.value(at: Double((value.location.x - radius) / travel)))
+                    select(scale.value(at: fraction(value, size: geometry.size)))
                 })
         }
         .frame(height: 56)
@@ -87,6 +88,11 @@ struct ReasoningControl: View {
             select(scale.adjacent(to: selected, step: direction == .increment ? 1 : -1))
         }
         .disabled(locked)
+    }
+
+    private func fraction(_ value: DragGesture.Value, size: CGSize) -> Double {
+        scale.dragPosition(selected: selected, start: Double(value.startLocation.x),
+                           location: Double(value.location.x), width: Double(size.width), height: Double(size.height))
     }
 
     private func select(_ value: String?) {

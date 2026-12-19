@@ -30,7 +30,7 @@ struct ChatTools: View {
                 case .btw: aside
                 case .compact: compact
                 case .request:
-                    if let item = chat.requests.first {
+                    if let item = chat.requests.first, item.number("kind") != 1 {
                         RuntimeForm(chat: chat, item: item).id(item.string("request_id"))
                     }
                 }

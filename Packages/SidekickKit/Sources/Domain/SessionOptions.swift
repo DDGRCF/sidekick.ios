@@ -71,6 +71,18 @@ struct ReasoningScale: Equatable {
         return levels[index]
     }
 
+    /// Preserve the grab point inside the thumb. A tap elsewhere jumps directly to that position.
+    func dragPosition(selected: String, start: Double, location: Double, width: Double, height: Double) -> Double {
+        let travel = max(1, width - height)
+        let radius = height / 2
+        var offset = 0.0
+        if let initial = position(of: selected) {
+            let distance = start - (radius + initial * travel)
+            if abs(distance) <= radius * 0.84 { offset = distance }
+        }
+        return min(1, max(0, (location - radius - offset) / travel))
+    }
+
     func adjacent(to value: String, step: Int) -> String? {
         guard let index = levels.firstIndex(of: value) else { return levels.first }
         guard levels.indices.contains(index + step) else { return nil }
