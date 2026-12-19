@@ -139,10 +139,20 @@ struct RemoteComposer: View {
                 }
             } else {
                 if let request = chat.requests.first {
-                    Button(request.string("title").isEmpty ? "等待你的回复" : request.string("title"),
-                           systemImage: "hand.raised") { chat.panel = .request }
-                        .font(.callout.weight(.medium)).frame(minHeight: 44)
-                        .accessibilityIdentifier("pendingRequest")
+                    Button { chat.panel = .request } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: request.number("kind") == 1 ? "hand.raised" : "questionmark.bubble")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(SidekickStyle.accent)
+                            Text(request.string("title").isEmpty ? "等待你的回复" : request.string("title"))
+                                .font(.callout.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("pendingRequest")
                 }
                 if let quote = chat.quote {
                     HStack {
@@ -157,7 +167,7 @@ struct RemoteComposer: View {
                 if chat.entry.terminal || chat.dialog.flag("open") { keys }
                 if !chat.entry.terminal, editing.wrappedValue, let token = ComposerToken(chat.draft) {
                     ComposerSuggestions(chat: chat, token: token)
-                } else if !chat.config.string("model").isEmpty {
+                } else if chat.requests.isEmpty && !chat.config.string("model").isEmpty {
                     Button { chat.panel = .config } label: {
                         HStack(spacing: 6) {
                             Text(chat.config.string("model")).lineLimit(1)
@@ -165,9 +175,9 @@ struct RemoteComposer: View {
                                 Text("上下文 \(usage.number("percent"))%")
                             }
                             Image(systemName: "chevron.down").imageScale(.small)
-                        }.font(.caption).foregroundStyle(.secondary)
-                            .padding(.horizontal, 12).frame(minHeight: 44)
-                    }
+                        }.font(.footnote).foregroundStyle(Color.primary.opacity(0.72))
+                            .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
                 input
             }
