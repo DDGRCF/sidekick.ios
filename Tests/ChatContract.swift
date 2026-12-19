@@ -37,11 +37,25 @@ struct ChatContract {
         precondition(windows.count == 2 && windows[0].used == 0 && windows[0].reset?.timeIntervalSince1970 == 1200)
         precondition(windows[1].used == 100 && windows[1].reset == nil)
         precondition(SessionOptions(config: ["context_usage": ["percent": 0]]).contextPercent == 0)
+        precondition(InlineMedia.image.automaticLimit(size: 6291456) != nil)
+        precondition(InlineMedia.image.automaticLimit(size: 6291457) == nil)
+        precondition(InlineMedia.video.automaticLimit(size: 1048577) == nil)
+        precondition(InlineMedia.markdown.automaticLimit(size: 0) == nil)
+        precondition(InlineMedia.pdf.automaticLimit(size: 524289) == nil)
+        precondition(InlineMedia.file.automaticLimit(size: 100) == nil)
+        precondition(InlineMedia(name: "chart.svg", mime: "image/svg+xml", kind: 1) == .svg)
         var received = Timeline()
         let media: Fields = ["media_id": "one", "filename": "图.png", "size_bytes": "128", "thumbnail": "AQID"]
         received.merge([["seq": 1, "id": "file", "role": 2, "parts": [["media": media]]]], conversation: "a")
         precondition(received.attachments["one"]?.size == 128 && received.attachments["one"]?.thumbnail == Data([1,2,3]))
         precondition(received.messages.first?.markdown == "图.png")
+        var image = media
+        image["path"] = "/work/图.png"
+        let body: Fields = ["text": ["text": "前文\n![图](file:///work/图.png)\n后文\n![图](图.png)\n[普通](图.png)"]]
+        received.merge([["seq": 2, "id": "img", "role": 2, "parts": [body, ["media": image]]]], conversation: "a")
+        let blocks = received.displayBlocks(for: received.messages[1])
+        precondition(blocks.map(\.markdown) == ["前文","图.png","后文\n[普通](图.png)"])
+        precondition(received.messages[1].markdown.contains("![图]"))
         received.reset()
         precondition(received.attachments.isEmpty)
         var timeline = Timeline()

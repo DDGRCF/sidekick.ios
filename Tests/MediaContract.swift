@@ -3,6 +3,7 @@ import Foundation
 @MainActor private final class MediaChannel: ChatChannel {
     var event: ((Fields) -> Void)?
     var chunks = 0
+    var reads = 0
     var reject = true
     var sent: String?
     var saved = Data()
@@ -21,9 +22,12 @@ import Foundation
                     "committed": body.flag("eof"), "rel_path": ".sidekick/attachments/test.png",
                     "sha256_plain": digest]
         case "get_media":
+            reads += 1
+            let offset = body.number("offset")
+            let end = min(saved.count, offset + body.number("limit"))
             return ["media_id": "m", "mime_type": "image/png", "total_size": String(saved.count),
-                    "data": saved.base64EncodedString(), "next_offset": String(saved.count),
-                    "eof": true, "sha256_plain": digest]
+                    "data": saved[offset..<end].base64EncodedString(), "next_offset": String(end),
+                    "eof": end == saved.count, "sha256_plain": digest]
         case "input": sent = body.string("text"); return [:]
         default: fatalError(kind)
         }
@@ -61,9 +65,17 @@ import Foundation
         chat.download("m", name: "test.png", expected: Data([0]))
         while chat.busy { await Task.yield() }
         precondition(chat.error != nil && chat.preview == nil)
+        do {
+            _ = try await chat.readMedia("m", expected: Data(), limit: 512 * 1024)
+            fatalError("Automatic preview exceeded budget")
+        } catch LinkError.limit {}
+        let inline = try await chat.readMedia("m", expected: Data(), limit: 6 * 1024 * 1024)
+        precondition(inline.data == data && chat.preview == nil && !chat.busy && chat.progress == nil)
+        let before = channel.reads
         chat.download("m", name: "test", expected: Data())
         while chat.busy { await Task.yield() }
         guard let url = chat.preview else { fatalError("Preview unavailable") }
+        precondition(channel.reads == before)
         let received = try Data(contentsOf: url)
         precondition(url.lastPathComponent == "test.png" && received == data)
         chat.clearPreview()

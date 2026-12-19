@@ -141,6 +141,7 @@ struct ConversationView: View {
     private func messageView(_ message: ChatMessage) -> some View {
         let term = message.id == currentHit ? query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let user = message.role == .user
+        let blocks = remote?.timeline.displayBlocks(for: message) ?? message.blocks
         let quotable = remote?.canWrite ?? (session != nil)
         return VStack(alignment: .leading, spacing: 8) {
             if !user {
@@ -154,7 +155,7 @@ struct ConversationView: View {
             }
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(message.blocks.enumerated()), id: \.offset) { _, block in
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                         content(block, term: term)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -203,15 +204,8 @@ struct ConversationView: View {
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }.font(.subheadline).foregroundStyle(.secondary)
         case let .media(id, name, hash):
-            let details = remote?.timeline.attachments[id]
-            Button { remote?.download(id, name: name, expected: hash) } label: {
-                HStack(spacing: 8) {
-                    AttachmentLabel(name: name, size: details?.size ?? 0, thumbnail: details?.thumbnail)
-                    if remote != nil { Image(systemName: "arrow.down.circle").foregroundStyle(.secondary) }
-                }
-            }.buttonStyle(.plain)
-                .accessibilityHint(remote == nil ? "离线副本不包含附件" : "下载并预览")
-                .disabled(id.isEmpty || remote?.busy != false || remote?.connected != true)
+            ChatAttachment(chat: remote, id: id, name: name, hash: hash)
+                .id(id)
         }
     }
 }

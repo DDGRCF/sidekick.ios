@@ -3,6 +3,8 @@ import Foundation
 struct Timeline {
     private var entries: [Int: ChatMessage] = [:]
     struct Attachment {
+        let path: String
+        let format: InlineMedia
         let size: Int
         let thumbnail: Data?
     }
@@ -61,7 +63,8 @@ struct Timeline {
                 guard let media = part["media"] as? Fields, !media.string("media_id").isEmpty else { continue }
                 let thumb = media.string("thumbnail")
                 let image = !thumb.isEmpty && thumb.utf8.count <= 350_000 ? Data(base64Encoded: thumb) : nil
-                attachments[media.string("media_id")] = Attachment(size: media.number("size_bytes"), thumbnail: image)
+                let format = InlineMedia(name: media.string("filename"), mime: media.string("mime_type"), kind: media.number("kind"))
+                attachments[media.string("media_id")] = Attachment(path: media.string("path"), format: format, size: media.number("size_bytes"), thumbnail: image)
             }
             let blocks = parts.flatMap(ChatMessage.Block.parse)
             entries[seq] = ChatMessage(id: "\(seq)/" + row.string("id"), role: role, blocks: blocks)
@@ -117,5 +120,63 @@ extension ChatMessage.Block {
         if !fence.isEmpty { lines.insert(fence + language, at: 0) }
         if !lines.isEmpty { result.append(.text(lines.joined(separator: "\n"))) }
         return result
+    }
+}
+
+extension Timeline {
+    /// Only position media already present in this same message. Never fetch a prose URL.
+    func displayBlocks(for message: ChatMessage) -> [ChatMessage.Block] {
+        guard message.role == .assistant || message.role == .user else { return message.blocks }
+        var media: [String: ChatMessage.Block] = [:]
+        var paths: [String: String] = [:]
+        for block in message.blocks {
+            guard case let .media(id, _, _) = block, !id.isEmpty else { continue }
+            media[id] = block
+            paths[id] = attachments[id]?.path
+        }
+        guard !media.isEmpty else { return message.blocks }
+
+        func match(_ reference: String) -> String? {
+            var path = reference
+            if path.hasPrefix("file://") { path = String(path.dropFirst(7)) }
+            if path.contains("://") { return nil }
+            path = path.removingPercentEncoding ?? path
+            if path.hasPrefix("./") { path = String(path.dropFirst(2)) }
+            guard !path.isEmpty else { return nil }
+            let exact = paths.filter { $0.value == path }
+            if exact.count == 1 { return exact.first?.key }
+            guard !path.hasPrefix("/") else { return nil }
+            let relative = paths.filter { $0.value.hasSuffix("/" + path) }
+            return relative.count == 1 ? relative.first?.key : nil
+        }
+
+        var placed = Set<String>()
+        var output: [ChatMessage.Block] = []
+        for block in message.blocks {
+            guard case let .text(source) = block else { output.append(block); continue }
+            var text: [String] = []
+            func flush() {
+                let value = text.joined(separator: "\n").trimmingCharacters(in: .newlines)
+                if !value.isEmpty { output.append(.text(value)) }
+                text.removeAll(keepingCapacity: true)
+            }
+            for line in source.components(separatedBy: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                var id: String?
+                if message.role == .assistant, let link = trimmed.wholeMatch(of: /!\[[^\]]*\]\((.+)\)/) {
+                    id = match(String(link.1))
+                } else if message.role == .user && trimmed.hasPrefix("@.sidekick/attachments/") {
+                    id = match(String(trimmed.dropFirst()))
+                }
+                guard let id, let attachment = media[id] else { text.append(line); continue }
+                if placed.insert(id).inserted { flush(); output.append(attachment) }
+            }
+            flush()
+        }
+        var seen = Set<String>()
+        return output.filter {
+            if case let .media(id, _, _) = $0, !id.isEmpty { return seen.insert(id).inserted }
+            return true
+        }
     }
 }

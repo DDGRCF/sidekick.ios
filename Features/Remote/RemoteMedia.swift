@@ -41,36 +41,66 @@ extension RemoteChat {
         }
     }
 
+    /// Visible messages may read small attachments independently of composer actions.
+    func readMedia(_ id: String, expected: Data, limit: Int, manual: Bool = false) async throws -> MediaPayload {
+        guard !id.isEmpty, limit > 0 else { throw LinkError.invalid }
+        let channel = link
+        while readingMedia.contains(id) || readingMedia.count >= 3 {
+            if manual { try checkTransfer() }
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        try Task.checkCancellation()
+        guard connected && link === channel else { throw LinkError.offline }
+        if let cached = mediaCache.object(forKey: id as NSString), cached.data.count <= limit,
+           expected.isEmpty || cached.hash == expected { return cached }
+        readingMedia.insert(id)
+        defer { readingMedia.remove(id) }
+        var bytes = Data()
+        var hash = expected
+        var total = 0
+        var mime = ""
+        while true {
+            try Task.checkCancellation()
+            if manual { try checkTransfer() }
+            guard connected && link === channel else { throw LinkError.offline }
+            let length = min(1024 * 1024, limit - bytes.count)
+            guard length > 0 else { throw LinkError.invalid }
+            let reply = try await channel.call("get_media",
+                ["media_id": id, "offset": String(bytes.count), "limit": length], "media")
+            try Task.checkCancellation()
+            guard connected && link === channel else { throw LinkError.offline }
+            if manual { try checkTransfer() }
+            if bytes.isEmpty {
+                mime = reply.string("mime_type")
+                total = reply.number("total_size")
+                if hash.isEmpty { hash = reply.bytes("sha256_plain") ?? Data() }
+            }
+            guard total <= limit else { throw LinkError.limit }
+            guard total > 0, reply.string("media_id") == id, total == reply.number("total_size"),
+                  let chunk = reply.bytes("data"), !chunk.isEmpty, chunk.count <= length,
+                  bytes.count + chunk.count <= total,
+                  reply.number("next_offset") == bytes.count + chunk.count else { throw LinkError.invalid }
+            bytes.append(chunk)
+            if manual {
+                progress?.total = total
+                progress?.completed = bytes.count
+            }
+            if reply.flag("eof") { break }
+        }
+        guard bytes.count == total, Data(SHA256.hash(data: bytes)) == hash else { throw LinkError.invalid }
+        let original = MediaPayload(bytes, hash: hash, mime: mime)
+        if bytes.count <= 6 * 1024 * 1024 { mediaCache.setObject(original, forKey: id as NSString, cost: bytes.count) }
+        return original
+    }
+
     func download(_ id: String, name: String, expected: Data) {
         perform {
             self.progress = FileTransfer(name: name, uploading: false)
             defer { self.progress = nil }
-            let channel = self.link
-            var bytes = Data()
-            var hash = expected
-            var total = 0
-            var mime = ""
-            while true {
-                guard self.connected && self.link === channel else { throw LinkError.offline }
-                let reply = try await channel.call("get_media",
-                    ["media_id": id, "offset": String(bytes.count), "limit": 1024 * 1024], "media")
-                try self.checkTransfer()
-                if bytes.isEmpty {
-                    mime = reply.string("mime_type")
-                    total = reply.number("total_size")
-                    if hash.isEmpty { hash = reply.bytes("sha256_plain") ?? Data() }
-                }
-                guard total <= 48 * 1024 * 1024 else { throw LinkError.limit }
-                guard reply.string("media_id") == id, total == reply.number("total_size"),
-                      let chunk = reply.bytes("data"), !chunk.isEmpty, bytes.count + chunk.count <= total,
-                      reply.number("next_offset") == bytes.count + chunk.count else { throw LinkError.invalid }
-                bytes.append(chunk)
-                self.progress?.total = total
-                self.progress?.completed = bytes.count
-                if reply.flag("eof") { break }
-            }
-            guard bytes.count == total, Data(SHA256.hash(data: bytes)) == hash, self.connected
-            else { throw LinkError.invalid }
+            let original = try await self.readMedia(id, expected: expected, limit: 48 * 1024 * 1024, manual: true)
+            let bytes = original.data
+            let hash = original.hash
+            let mime = original.mime
             let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
             var filename = (name as NSString).lastPathComponent
             guard !["", ".", "..", "/"].contains(filename) else { throw LinkError.invalid }

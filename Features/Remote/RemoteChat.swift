@@ -21,6 +21,18 @@ struct FileTransfer: Identifiable {
     var hash = Data()
 }
 
+final class MediaPayload {
+    let data: Data
+    let hash: Data
+    let mime: String
+
+    init(_ data: Data, hash: Data, mime: String) {
+        self.data = data
+        self.hash = hash
+        self.mime = mime
+    }
+}
+
 @MainActor @Observable
 final class RemoteChat {
     let entry: RemoteEntry
@@ -62,6 +74,8 @@ final class RemoteChat {
     var quote: ChatMessage?
     var error: String?
     var panel: ChatPanel?
+    @ObservationIgnored let mediaCache = NSCache<NSString, MediaPayload>()
+    @ObservationIgnored var readingMedia = Set<String>()
     var preview: URL?
     var progress: FileTransfer?
     var transfers: [FileTransfer] = []
@@ -88,6 +102,8 @@ final class RemoteChat {
     private var left = false
 
     init(entry: RemoteEntry, link: any ChatChannel) {
+        mediaCache.totalCostLimit = 24 * 1024 * 1024
+        mediaCache.countLimit = 36
         self.entry = entry
         self.link = link
         conversation = entry.conversation
@@ -210,6 +226,7 @@ final class RemoteChat {
             Task { _ = try? await channel.call("unsubscribe", body) }
         }
         disconnect()
+        mediaCache.removeAllObjects()
         clearPreview()
     }
 
