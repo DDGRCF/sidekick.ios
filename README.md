@@ -23,6 +23,7 @@ scripts/build ipa
 
 ## 设计与仓库
 
+- [iOS 设计语言 · 墨色工作台](docs/design-language.md) 定义布局、字体、交互与视觉验收标准。
 - [技术栈与协议](docs/architecture.md) 说明 Swift、Rust 的职责和 V3 互操作要求。
 - [Android 功能对齐进度](docs/android-parity.md) 列出当前操作和后续阶段。
 - [目录结构与代码范式](docs/development.md) 规定文件归属、依赖方向、状态管理及测试方式。

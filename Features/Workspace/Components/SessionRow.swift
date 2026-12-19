@@ -12,20 +12,24 @@ struct SessionRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: session.symbol)
-                .font(.body)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(session.title)
-                    .font(.body.weight(.semibold))
-                Text(draft.isEmpty ? session.prompt : "草稿 · " + draft)
-                    .font(.subheadline)
-                    .foregroundStyle(selected || !draft.isEmpty ? .primary : .secondary)
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(session.title)
+                .font(.body.weight(.semibold))
+            Text(draft.isEmpty ? session.prompt : draft)
+                .font(.subheadline)
+                .lineLimit(2)
+                .foregroundStyle(selected ? .primary : .secondary)
+            HStack(spacing: 6) {
+                Image(systemName: draft.isEmpty ? session.symbol : "square.and.pencil")
+                    .accessibilityHidden(true)
+                Text(draft.isEmpty ? session.filename : "未完成草稿")
+                    .lineLimit(1)
             }
+            .font(.caption.monospaced())
+            .foregroundStyle(selected ? .primary : .secondary)
+            .padding(.top, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }

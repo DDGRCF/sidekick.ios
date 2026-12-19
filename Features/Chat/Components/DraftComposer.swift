@@ -52,6 +52,6 @@ struct DraftComposer: View {
         .padding(.vertical, 8)
         .frame(maxWidth: SidekickStyle.readingWidth)
         .frame(maxWidth: .infinity)
-        .background(.background)
+        .background(SidekickStyle.paper)
     }
 }

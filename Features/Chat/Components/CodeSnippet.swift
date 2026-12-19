@@ -3,6 +3,7 @@ import SwiftUI
 struct CodeSnippet: View {
     let filename: String
     let code: String
+    @State private var expanded = false
     @State private var copied = false
 
     var body: some View {
@@ -12,7 +13,17 @@ struct CodeSnippet: View {
                     .foregroundStyle(.mint)
                 Text(filename)
                     .font(.footnote.monospaced().weight(.medium))
-                Spacer()
+                Spacer(minLength: 0)
+                Button {
+                    expanded = true
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("展开代码")
+                .accessibilityIdentifier("expandCode")
                 Button {
                     UIPasteboard.general.string = code
                     copied = true
@@ -34,17 +45,48 @@ struct CodeSnippet: View {
             .padding(.trailing, 4)
             .background(.white.opacity(0.06))
             ScrollView(.horizontal) {
-                Text(highlighted)
-                    .font(.footnote.monospaced())
-                    .lineSpacing(5)
-                    .fixedSize()
-                    .textSelection(.enabled)
-                    .padding(16)
+                source.padding(16)
             }
         }
         .foregroundStyle(.white)
-        .background(Color(red: 0.09, green: 0.11, blue: 0.17), in: .rect(cornerRadius: 16))
+        .background(SidekickStyle.editor)
         .clipShape(.rect(cornerRadius: 16))
+        .sheet(isPresented: $expanded) {
+            NavigationStack {
+                ScrollView([.vertical, .horizontal]) {
+                    source.padding(20)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(SidekickStyle.editor)
+                .navigationTitle(filename)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("完成") { expanded = false }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(item: code)
+                    }
+                }
+            }
+            .preferredColorScheme(.dark)
+        }
+    }
+
+    private var source: some View {
+        let count = code.split(separator: "\n", omittingEmptySubsequences: false).count
+        return HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text((1...count).map { String($0) }.joined(separator: "\n"))
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(.white.opacity(0.54))
+                .accessibilityHidden(true)
+            Text(highlighted)
+                .foregroundStyle(.white)
+                .textSelection(.enabled)
+        }
+        .fixedSize()
+        .font(expanded ? .body.monospaced() : .footnote.monospaced())
+        .lineSpacing(5)
     }
 
     // Only the sample snippets use this palette. Copy always uses the original source.

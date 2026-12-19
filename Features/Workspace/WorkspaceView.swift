@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkspaceView: View {
+    @Environment(\.horizontalSizeClass) private var width
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var query = ""
     @SceneStorage("session") private var selection: String?
@@ -15,6 +16,13 @@ struct WorkspaceView: View {
             return text.isEmpty || [session.title, session.prompt, session.answer, session.filename, session.code, session.note]
                 .contains { $0.localizedCaseInsensitiveContains(text) }
         }
+    }
+
+    private var detail: DemoSession? {
+        if let selection {
+            return DemoSession.examples.first { $0.id == selection && archived.contains($0.id) == showArchived }
+        }
+        return width == .regular ? matches.first : nil
     }
 
     var body: some View {
@@ -33,7 +41,10 @@ struct WorkspaceView: View {
                     }
                 }
             }
-            .listStyle(.sidebar)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(SidekickStyle.paper)
+            .navigationBarTitleDisplayMode(.inline)
             .tint(SidekickStyle.ink)
             .overlay {
                 if matches.isEmpty {
@@ -52,6 +63,13 @@ struct WorkspaceView: View {
             }
             .navigationTitle(showArchived ? "已归档" : "Sidekick")
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 8) {
+                        TerminalMark(size: 24)
+                        Text(showArchived ? "已归档" : "Sidekick")
+                            .font(.headline)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button(showArchived ? "返回会话" : "查看归档",
                            systemImage: showArchived ? "bubble.left.and.bubble.right" : "archivebox",
@@ -67,7 +85,7 @@ struct WorkspaceView: View {
             .searchable(text: $query, prompt: "搜索会话或代码")
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
         } detail: {
-            if let session = DemoSession.examples.first(where: { $0.id == selection }) {
+            if let session = detail {
                 ConversationView(session: session)
                     .id(session.id)
                     .toolbar {
@@ -99,8 +117,10 @@ struct WorkspaceView: View {
 
     private func row(_ session: DemoSession) -> some View {
         NavigationLink(value: session.id) {
-            SessionRow(session: session, selected: selection == session.id)
+            SessionRow(session: session, selected: detail?.id == session.id)
         }
+        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 16))
+        .listRowBackground(detail?.id == session.id ? SidekickStyle.accent.opacity(0.10) : Color.clear)
         .accessibilityIdentifier(session.id)
         .swipeActions(edge: .leading) { pinButton(session).tint(SidekickStyle.ink) }
         .swipeActions(edge: .trailing) { archiveButton(session).tint(SidekickStyle.ink) }
