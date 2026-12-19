@@ -1,3 +1,5 @@
 /build/
 /Sidekick.xcodeproj/
 .DS_Store
+/Rust/target/
+/Generated/

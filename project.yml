@@ -11,12 +11,16 @@ targets:
   Sidekick:
     type: application
     platform: iOS
-    sources: [App, Features, Demo, DesignSystem, Packages/SidekickKit/Sources]
+    sources: [App, Features, Demo, DesignSystem, Packages/SidekickKit/Sources, Generated/sidekick_wire.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ddgrcf.sidekick
-        MARKETING_VERSION: "0.6.0"
-        CURRENT_PROJECT_VERSION: "7"
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Generated"
+        LIBRARY_SEARCH_PATHS: "$(SRCROOT)/Generated"
+        OTHER_LDFLAGS: "$(inherited) -lsidekick_wire"
+        INFOPLIST_KEY_NSCameraUsageDescription: "扫描工作站提供的配对二维码。"
+        MARKETING_VERSION: "0.7.0"
+        CURRENT_PROJECT_VERSION: "8"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"

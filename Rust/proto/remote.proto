@@ -1,0 +1,1092 @@
+syntax = "proto3";
+
+// Application protocol spoken between a paired phone and a local bridge.
+// Frames are serialized, then end-to-end encrypted; the relay only ever sees
+// ciphertext and never decodes these messages.
+package sidekick.v1;
+
+option go_package = "github.com/DDGRCF/sidekick.server/gen/go/sidekick/v1;sidekickv1";
+option java_multiple_files = true;
+option java_package = "dev.ddgrcf.sidekick.proto.v1";
+
+// Protocol generation carried in every Frame. Rust experiment and the next App
+// branch speak V3 only; V1/V2 are intentionally not negotiated here.
+enum ProtocolVersion {
+  PROTOCOL_VERSION_UNSPECIFIED = 0;
+  PROTOCOL_VERSION_1 = 1;
+  PROTOCOL_VERSION_2 = 2;
+  // Strict typed request/response contract. No fallback to V1/V2 semantics.
+  PROTOCOL_VERSION_3 = 3;
+}
+
+message Frame {
+  ProtocolVersion version = 1;
+  // Positive sender sequence for requests and replies. Zero for events and one-way Presence.
+  uint64 id = 2;
+  // Id of the request this frame answers. 0 for requests and events.
+  uint64 reply_to = 3;
+
+  oneof body {
+    Hello hello = 10;
+    Error error = 11;
+    Ack ack = 12;
+
+    ListSessionsRequest list_sessions = 20;
+    ListSessionsResponse sessions = 21;
+    ListHistoryRequest list_history = 22;
+    ListHistoryResponse history = 23;
+    GetMessagesRequest get_messages = 24;
+    GetMessagesResponse messages = 25;
+
+    SubscribeRequest subscribe = 30;
+    UnsubscribeRequest unsubscribe = 31;
+    SessionEvent event = 32;
+
+    InputRequest input = 40;
+    KeysRequest keys = 41;
+    StartSessionRequest start_session = 42;
+    StartSessionResponse session_started = 43;
+    StopSessionRequest stop_session = 44;
+
+    Presence presence = 50;
+    GetMediaRequest get_media = 51;
+    GetMediaResponse media = 52;
+    ListFilesRequest list_files = 53;
+    ListFilesResponse files = 54;
+    ListCommandsRequest list_commands = 55;
+    ListCommandsResponse commands = 56;
+    UploadMediaRequest upload_media = 57;
+    UploadMediaResponse upload_media_resp = 58;
+    HandoverSessionRequest handover_session = 59;
+    HandoverSessionResponse handover_session_resp = 60;
+    GetSessionConfigRequest get_session_config = 61;
+    SessionConfig session_config = 62;
+    SetSessionConfigRequest set_session_config = 63;
+    RespondRuntimeRequest respond_runtime_request = 64;
+    InterruptTurnRequest interrupt_turn = 65;
+    GetWorkspaceContextRequest get_workspace_context = 66;
+    WorkspaceContext workspace_context = 67;
+    OpenInNvimRequest open_in_nvim = 68;
+    OpenInNvimResponse open_in_nvim_resp = 69;
+    ListDirRequest list_dir = 70;
+    ListDirResponse list_dir_resp = 71;
+    ReadFileRequest read_file = 72;
+    ReadFileResponse read_file_resp = 73;
+    BtwQueryRequest btw_query = 74;
+    BtwQueryResponse btw_query_resp = 75;
+    CompactSessionRequest compact_session = 76;
+    CompactSessionResponse compact_session_resp = 77;
+    BrowseHostDirsRequest browse_host_dirs = 78;
+    BrowseHostDirsResponse browse_host_dirs_resp = 79;
+    AddWorkspaceRequest add_workspace = 80;
+    AddWorkspaceResponse add_workspace_resp = 81;
+    PtyWriteRequest pty_write = 82;
+    PtyResizeRequest pty_resize = 83;
+    SwitchToTerminalRequest switch_to_terminal = 84;
+    SwitchToTerminalResponse switch_to_terminal_resp = 85;
+    GetAgentDefaultRequest get_agent_default = 86;
+    AgentDefaultResponse agent_default_resp = 87;
+    SetAgentDefaultRequest set_agent_default = 88;
+    ClearAgentDefaultRequest clear_agent_default = 89;
+    AgentMaintenanceRequest agent_maintenance = 90;
+    AgentMaintenanceResponse agent_maintenance_resp = 91;
+  }
+}
+
+// Sent by both sides right after the encrypted channel is established.
+message Hello {
+  // e.g. "sidekick-bridge/0.1.0" or "sidekick-android/0.1.0".
+  string agent = 1;
+  repeated string capabilities = 2;
+  // Bridge only: tools the phone may start and their abilities.
+  repeated ToolInfo tools = 3;
+  // Bridge only: allow-listed working directories.
+  repeated Workspace workspaces = 4;
+}
+message ToolInfo {
+  // sidekick tool name: "codex", "claude", "pi", "devin", "antigravity".
+  string name = 1;
+  bool installed = 2;
+  // True when GetMessages can return structured messages for this tool.
+  // False means only the SCREEN stream is available.
+  bool structured_history = 3;
+  // Optional latest observed provider quota snapshot (when available).
+  QuotaInfo quota = 4;
+}
+
+message Workspace {
+  string cwd = 1;
+  string name = 2;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_INVALID_ARGUMENT = 1;
+  ERROR_CODE_NOT_FOUND = 2;
+  ERROR_CODE_FORBIDDEN = 3;
+  ERROR_CODE_UNAVAILABLE = 4;
+  ERROR_CODE_UNSUPPORTED = 5;
+  ERROR_CODE_INTERNAL = 6;
+  // Slow request exceeded its budget (disk parse, startup handshake or a
+  // long child process). The operation may still finish server-side; clients
+  // must not infer that input was undelivered.
+  ERROR_CODE_TIMED_OUT = 7;
+}
+
+message Error {
+  ErrorCode code = 1;
+  string message = 2;
+}
+
+message Ack {}
+
+enum Backend {
+  BACKEND_UNSPECIFIED = 0;
+  BACKEND_TMUX = 1;
+  BACKEND_ZELLIJ = 2;
+  BACKEND_RPC = 3;
+}
+
+// Provider-native conversation identity. Provider-private metadata
+// (file paths etc.) never leaves the bridge.
+message Conversation {
+  string id = 1;
+  string provider = 2;
+  bool resumable = 3;
+}
+
+enum SessionActivity {
+  SESSION_ACTIVITY_UNSPECIFIED = 0;
+  SESSION_ACTIVITY_IDLE = 1;
+  SESSION_ACTIVITY_WORKING = 2;
+  SESSION_ACTIVITY_WAITING_APPROVAL = 3;
+  SESSION_ACTIVITY_WAITING_INPUT = 4;
+  SESSION_ACTIVITY_ERROR = 5;
+}
+
+// A live (or recently live) multiplexer session running a sidekick tool.
+message Session {
+  // Multiplexer session name, i.e. sidekick's sid:
+  // "<tool> <sha256(cwd) prefix>[ <instance_id>]".
+  string id = 1;
+  string tool = 2;
+  string cwd = 3;
+  string instance_id = 4;
+  string title = 5;
+  Conversation conversation = 6;
+  Backend backend = 7;
+  // The multiplexer session currently exists.
+  bool live = 8;
+  // A local client (Neovim terminal or mux client) is attached right now.
+  bool attached_locally = 9;
+  int64 last_activity_unix_ms = 10;
+  SessionActivity activity = 11;
+  string status_text = 12;
+  int64 activity_since_unix_ms = 13;
+  string last_reply_preview = 14;
+}
+
+message ListSessionsRequest {
+  // Return only cached provider quotas without enumerating sessions.
+  bool quotas_only = 1;
+}
+
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+  // Optional latest observed provider quota snapshots keyed by canonical tool name.
+  map<string, QuotaInfo> tool_quotas = 2;
+}
+
+// A stored provider conversation, live or not.
+enum HistoryRelation {
+  HISTORY_RELATION_UNSPECIFIED = 0;
+  HISTORY_RELATION_SUBAGENT = 1;
+  HISTORY_RELATION_FORK = 2;
+}
+
+message HistoryEntry {
+  Conversation conversation = 1;
+  string tool = 2;
+  string cwd = 3;
+  string title = 4;
+  int64 created_unix_ms = 5;
+  int64 updated_unix_ms = 6;
+  uint32 message_count = 7;
+  // Short plain-text preview of the last user or assistant message.
+  string preview = 8;
+  // Id of the live Session currently running this conversation, if any.
+  string session_id = 9;
+  // Native conversation id scoped to this Bridge and provider. Never a file path.
+  string parent_id = 10;
+  HistoryRelation relation = 11;
+}
+
+message ListHistoryRequest {
+  // Optional filters; empty means all.
+  string tool = 1;
+  string cwd = 2;
+  // Defaults to 50, capped at 200 by the bridge.
+  uint32 limit = 3;
+  string page_token = 4;
+}
+
+message ListHistoryResponse {
+  // Sorted by updated_unix_ms descending.
+  repeated HistoryEntry entries = 1;
+  string next_page_token = 2;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_USER = 1;
+  ROLE_ASSISTANT = 2;
+  ROLE_SYSTEM = 3;
+  ROLE_TOOL = 4;
+}
+
+enum ToolCallStatus {
+  TOOL_CALL_STATUS_UNSPECIFIED = 0;
+  TOOL_CALL_STATUS_PENDING = 1;
+  TOOL_CALL_STATUS_RUNNING = 2;
+  TOOL_CALL_STATUS_COMPLETED = 3;
+  TOOL_CALL_STATUS_FAILED = 4;
+}
+
+message TextPart {
+  // Markdown.
+  string text = 1;
+}
+
+message ThinkingPart {
+  string text = 1;
+}
+
+message ToolCallPart {
+  string call_id = 1;
+  string name = 2;
+  // Raw JSON arguments as emitted by the provider.
+  string input_json = 3;
+  ToolCallStatus status = 4;
+}
+
+message ToolResultPart {
+  string call_id = 1;
+  // Possibly truncated by the bridge.
+  string output = 2;
+  bool is_error = 3;
+  bool truncated = 4;
+}
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_IMAGE = 1;
+  MEDIA_KIND_VIDEO = 2;
+  MEDIA_KIND_AUDIO = 3;
+}
+
+message MediaPart {
+  string media_id = 1;
+  MediaKind kind = 2;
+  string mime_type = 3;
+  string filename = 4;
+  uint64 size_bytes = 5;
+  uint32 width = 6;
+  uint32 height = 7;
+  uint64 duration_ms = 8;
+  bytes sha256_plain = 9;
+  bytes thumbnail = 10;
+  // Absolute path on the bridge host, so the client can match prose file links
+  // to this media part by full path instead of guessing from the filename alone.
+  string path = 11;
+}
+
+message SystemEventPart {
+  // Machine-readable kind: "compact_started", "compact_completed", "compact_failed", ...
+  string kind = 1;
+  // Concise headline displayed centered in the timeline (e.g. "上下文已压缩").
+  string title = 2;
+  // Optional secondary detail (e.g. "84k → 18k · 关键状态已保留" or error detail).
+  string detail = 3;
+  bool is_error = 4;
+}
+
+message Part {
+  oneof kind {
+    TextPart text = 1;
+    ThinkingPart thinking = 2;
+    ToolCallPart tool_call = 3;
+    ToolResultPart tool_result = 4;
+    MediaPart media = 5;
+    SystemEventPart system_event = 6;
+  }
+}
+
+message GetMediaRequest {
+  string media_id = 1;
+  uint64 offset = 2;
+  uint32 limit = 3;
+}
+
+message GetMediaResponse {
+  string media_id = 1;
+  string mime_type = 2;
+  bytes data = 3;
+  uint64 total_size = 4;
+  uint64 next_offset = 5;
+  bool eof = 6;
+  bytes sha256_plain = 7;
+}
+
+message UploadMediaRequest {
+  string upload_id = 1;
+  string session_id = 2;
+  MediaKind kind = 3;
+  string mime_type = 4;
+  string filename = 5;
+  uint64 total_size = 6;
+  uint64 offset = 7;
+  bytes data = 8;
+  bool eof = 9;
+  bytes sha256_plain = 10;
+}
+
+message UploadMediaResponse {
+  string upload_id = 1;
+  uint64 next_offset = 2;
+  bool committed = 3;
+  string rel_path = 4;
+  bytes sha256_plain = 5;
+}
+
+message HandoverSessionRequest {
+  string source_session_id = 1;
+  string target_tool = 2;
+  string target_session_id = 3;
+  string cwd = 4;
+  string handover_note = 5;
+  bool include_context = 6;
+}
+
+message HandoverSessionResponse {
+  Session target_session = 1;
+  string handed_over_prompt = 2;
+}
+
+// Normalized message on the main chain of a conversation.
+message Message {
+  // Bridge-assigned position on the main chain, starting at 1. Stable for a
+  // given conversation as long as the provider does not rewrite history.
+  uint64 seq = 1;
+  // Provider-native message id when available.
+  string id = 2;
+  Role role = 3;
+  repeated Part parts = 4;
+  int64 created_unix_ms = 5;
+  string model = 6;
+  // Conversation this message belongs to. SessionEvent carries only a session
+  // id, and one session can be rebound to a new conversation (resume, /clear),
+  // so without this a client cannot tell whether a pushed message belongs to
+  // the transcript it is currently showing. Required for V3.
+  string conversation_id = 7;
+}
+
+// MessageAnchor pins the identity the client last observed at a sequence.
+// The bridge recomputes it from the same snapshot; a missing sequence or a
+// different message id means the transcript was rewritten (cross-process).
+message MessageAnchor {
+  uint64 seq = 1;
+  string message_id = 2;
+}
+
+message GetMessagesRequest {
+  string tool = 1;
+  string conversation_id = 2;
+  uint32 limit = 4;
+  oneof cursor {
+    // Positive committed sequence. Use before_seq = 0 for the initial tail.
+    uint64 after_seq = 3;
+    uint64 before_seq = 5;
+  }
+  // Required except for the initial tail (before_seq = 0). An explicitly
+  // empty anchor is rejected with INVALID_ARGUMENT; a mismatching anchor is
+  // answered with RESET_REASON_HISTORY_REWRITE and the current tail window.
+  MessageAnchor anchor = 6;
+}
+
+enum ResetReason {
+  RESET_REASON_NONE = 0;
+  RESET_REASON_CURSOR_AHEAD = 1;
+  // The message at the client's anchor changed identity or disappeared:
+  // the response carries the current tail window instead of old-chain rows.
+  RESET_REASON_HISTORY_REWRITE = 2;
+}
+
+message GetMessagesResponse {
+  repeated Message messages = 1;
+  bool has_more = 2;
+  reserved 3;
+  uint64 latest_seq = 4;
+  ResetReason reset_reason = 5;
+}
+
+enum Stream {
+  STREAM_UNSPECIFIED = 0;
+  // Structured messages; requires ToolInfo.structured_history.
+  STREAM_MESSAGES = 1;
+  // Rendered terminal screen.
+  STREAM_SCREEN = 2;
+  // Lightweight lifecycle-only stream for background notification listeners:
+  // session config updates (running state), runtime requests (approvals),
+  // metadata updates and close events — no message bodies or streaming drafts,
+  // which are far too chatty to keep flowing while the phone is asleep in a pocket.
+  STREAM_NOTIFY = 3;
+  // Raw live VT100/xterm PTY byte stream (tmux attach-session over a real PTY)
+  // for native terminal rendering without ANSI capture artifacts or line-wrap corruption.
+  STREAM_PTY = 4;
+}
+
+message SubscribeRequest {
+  string session_id = 1;
+  repeated Stream streams = 2;
+  // For STREAM_MESSAGES: resume after this seq. Cursor ahead or gap > 500 triggers reset.
+  uint64 after_seq = 3;
+  // Tail after initial subscribe or reset. Default 100, maximum 500.
+  uint32 initial_tail_limit = 4;
+}
+
+message UnsubscribeRequest {
+  string session_id = 1;
+}
+
+// Terminal screen snapshot. v1 always sends full snapshots, throttled by the
+// bridge; incremental updates may be added in a later version.
+message Screen {
+  uint64 revision = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+  // Visible pane plus scrollback, with ANSI SGR escapes (tmux capture-pane -e).
+  bytes ansi = 4;
+  uint32 cursor_row = 5;
+  uint32 cursor_col = 6;
+}
+
+message SessionClosed {
+  string reason = 1;
+}
+
+message StreamingDraft {
+  // True while the agent is actively streaming output before the final structured turn commits.
+  bool active = 1;
+  // Clean incremental response text/Markdown extracted for live Chat display.
+  string text = 2;
+  // Optional model/tool identifier for the active speaker.
+  string model = 3;
+  // Live incremental reasoning/thinking text while the model is thinking.
+  string thinking = 4;
+  // Short human-readable activity label (e.g. "思考中…", "正在运行工具 bash…").
+  string status = 5;
+  // Identifies the turn this draft belongs to. A draft that arrives after the
+  // turn it belongs to has committed must be dropped instead of re-opening a
+  // streaming bubble under already-committed text. Empty from older bridges.
+  string turn_id = 6;
+  // Monotonic per (session, turn). A draft with a lower revision than the last
+  // applied one is stale — it was produced before a commit or by a previous
+  // subscription generation. 0 means "unknown", which clients treat as newest.
+  uint64 revision = 7;
+}
+
+message InteractiveDialogOption {
+  string label = 1;
+  string description = 2;
+  bool selected = 3;
+  bool current = 4;
+}
+
+// InteractiveDialog describes a secondary TUI popup/selector (e.g. /model, /thinking,
+// permission confirmation, or interactive picker) rendered natively in Chat.
+message InteractiveDialog {
+  bool open = 1;
+  // "model", "thinking", "select", "confirm", "permission", "input", "menu"
+  string kind = 2;
+  string title = 3;
+  string subtitle = 4;
+  string query = 5;
+  repeated InteractiveDialogOption options = 6;
+  int32 selected_index = 7;
+  string hint = 8;
+  bool searchable = 9;
+}
+
+message SessionEvent {
+  string session_id = 1;
+  // Monotonic per (peer, session) counter assigned when the bridge emits the
+  // event. Lets a client detect a gap (missing events -> resync) and a rollback
+  // (events from an older subscription generation -> drop). 0 from older
+  // bridges, which clients must treat as "unsequenced".
+  uint64 event_seq = 2;
+  oneof kind {
+    Message message = 10;
+    Screen screen = 11;
+    // Metadata changed (title, conversation, attached_locally, ...).
+    Session updated = 12;
+    SessionClosed closed = 13;
+    // Same semantics as GetMessagesResponse.reset.
+    bool reset = 14;
+    // Live incremental assistant draft before the final structured Message commits.
+    StreamingDraft draft = 15;
+    // Live secondary interactive dialog (/model, /thinking, permission prompt, etc.).
+    InteractiveDialog dialog = 16;
+    // Updated native RPC session config (model, thinking level, runtime mode, running state).
+    SessionConfig config_updated = 17;
+    // Blocking interactive request (tool approval or structured user input) from native RPC runtime.
+    RuntimeRequest runtime_request = 18;
+    // Live VT100/xterm byte stream chunk from STREAM_PTY.
+    PtyOutput pty_output = 19;
+  }
+}
+
+message InputRequest {
+  string session_id = 1;
+  // Pasted as-is (bracketed paste), never interpreted as key names.
+  string text = 2;
+  // Press Enter after pasting.
+  bool submit = 3;
+}
+
+// Allow-listed special keys; arbitrary key names are never accepted.
+enum Key {
+  KEY_UNSPECIFIED = 0;
+  KEY_ENTER = 1;
+  KEY_ESCAPE = 2;
+  KEY_TAB = 3;
+  KEY_SHIFT_TAB = 4;
+  KEY_BACKSPACE = 5;
+  KEY_UP = 6;
+  KEY_DOWN = 7;
+  KEY_LEFT = 8;
+  KEY_RIGHT = 9;
+  KEY_CTRL_C = 10;
+  KEY_CTRL_D = 11;
+}
+
+message KeysRequest {
+  string session_id = 1;
+  repeated Key keys = 2;
+}
+
+message StartSessionRequest {
+  string tool = 1;
+  // Must be inside an allow-listed Workspace.
+  string cwd = 2;
+  // Optional provider conversation to resume.
+  string resume_conversation_id = 3;
+  reserved 4 to 7;
+  oneof target {
+    NativeStart native = 8;
+    AttachExisting attach_existing = 9;
+    PtyStart pty = 10;
+    // Separate target so an older Bridge cannot accidentally resume the parent.
+    ForkStart fork = 11;
+  }
+}
+
+message ForkStart {
+  string conversation_id = 1;
+}
+
+message NativeStart {
+  string source_terminal_id = 1;
+}
+message AttachExisting {
+}
+message PtyStart {
+  uint32 cols = 1;
+  uint32 rows = 2;
+}
+
+message StartSessionResponse {
+  Session session = 1;
+}
+
+message StopSessionRequest {
+  string session_id = 1;
+}
+
+enum PresenceSource {
+  PRESENCE_SOURCE_UNSPECIFIED = 0;
+  PRESENCE_SOURCE_LOCAL = 1;
+  PRESENCE_SOURCE_REMOTE = 2;
+}
+
+// Lets each side show "typing on the other device" to avoid interleaved input.
+message Presence {
+  string session_id = 1;
+  PresenceSource source = 2;
+  bool typing = 3;
+}
+
+message ListFilesRequest {
+  // Preferred: resolve cwd from session. If empty, cwd must fall inside allow-listed workspaces.
+  string session_id = 1;
+  string cwd = 2;
+  string query = 3;
+  uint32 limit = 4;
+}
+
+message FileEntry {
+  string rel_path = 1;
+  bool is_dir = 2;
+  uint64 size_bytes = 3;
+}
+
+message ListFilesResponse {
+  string root_cwd = 1;
+  repeated FileEntry files = 2;
+  bool truncated = 3;
+}
+
+enum SlashCommandSource {
+  SLASH_COMMAND_SOURCE_UNSPECIFIED = 0;
+  SLASH_COMMAND_SOURCE_BUILTIN = 1;
+  SLASH_COMMAND_SOURCE_SKILL = 2;
+  SLASH_COMMAND_SOURCE_PROJECT = 3;
+  SLASH_COMMAND_SOURCE_USER = 4;
+  SLASH_COMMAND_SOURCE_PLUGIN = 5;
+}
+
+message SlashCommand {
+  string name = 1;
+  string description = 2;
+  string args_hint = 3;
+  SlashCommandSource source = 4;
+}
+
+message ListCommandsRequest {
+  string session_id = 1;
+  string tool = 2;
+  string cwd = 3;
+}
+
+message ListCommandsResponse {
+  repeated SlashCommand commands = 1;
+}
+
+message ModelOption {
+  string id = 1;
+  string provider = 2;
+  string name = 3;
+  bool reasoning = 4;
+  repeated string thinking_levels = 5;
+  bool current = 6;
+}
+
+enum RuntimeMode {
+  RUNTIME_MODE_UNSPECIFIED = 0;
+  RUNTIME_MODE_APPROVAL_REQUIRED = 1;
+  RUNTIME_MODE_AUTO_ACCEPT_EDITS = 2;
+  RUNTIME_MODE_AUTO = 3;
+  RUNTIME_MODE_FULL_ACCESS = 4;
+}
+
+// Token & context-window occupancy for the active session.
+message ContextUsage {
+  // Tokens currently occupying the active context window.
+  uint64 used_tokens = 1;
+  // Model context window size in tokens (0 when unknown).
+  uint64 max_tokens = 2;
+  // Percentage [0..100] of context window used (-1 when unknown).
+  int32 percent = 3;
+  // Cumulative session token breakdown (0 when unavailable).
+  uint64 input_tokens = 4;
+  uint64 output_tokens = 5;
+  uint64 cache_read_tokens = 6;
+  uint64 cache_write_tokens = 7;
+  // Cumulative session cost in USD (0 when unavailable or included in plan).
+  double cost_usd = 8;
+  // True when cost_usd carries a provider-reported cost.
+  bool has_cost = 9;
+}
+
+// One provider quota / rate-limit window (e.g. Codex 5h / 7d window, Claude rate limit).
+message QuotaWindow {
+  // Short human label such as "5h", "7d", or provider bucket name.
+  string label = 1;
+  // Percentage [0..100] of quota consumed in this window.
+  int32 used_percent = 2;
+  // Window length in minutes (0 when unknown).
+  uint64 window_minutes = 3;
+  // Unix timestamp in seconds when this window resets (0 when unknown).
+  int64 resets_at_unix_sec = 4;
+}
+
+// Provider/account quota snapshot when reported by the active runtime.
+message QuotaInfo {
+  // Optional plan badge (e.g. "plus", "pro", "team", "max").
+  string plan = 1;
+  repeated QuotaWindow windows = 2;
+  // Optional human-readable balance or status note (e.g. "Unlimited" or "$12.50").
+  string summary = 3;
+  // Unix timestamp in milliseconds when this snapshot was observed.
+  int64 updated_unix_ms = 4;
+}
+
+message SessionConfig {
+  string session_id = 1;
+  string model = 2;
+  string thinking_level = 3;
+  RuntimeMode runtime_mode = 4;
+  repeated ModelOption available_models = 5;
+  repeated string available_thinking_levels = 6;
+  repeated RuntimeMode supported_runtime_modes = 7;
+  bool supports_mid_turn_config = 8;
+  bool supports_steer = 9;
+  bool supports_interrupt = 10;
+  bool is_running = 11;
+  ContextUsage context_usage = 12;
+  QuotaInfo quota = 13;
+  // Unix milliseconds when the current turn started, 0 when idle. Lets a client
+  // that joins mid-turn render the elapsed time from the real start instead of
+  // restarting its local clock at subscription time.
+  int64 turn_started_unix_ms = 14;
+}
+
+message GetSessionConfigRequest {
+  string session_id = 1;
+}
+
+message SetSessionConfigRequest {
+  string session_id = 1;
+  string model = 2;
+  string thinking_level = 3;
+  RuntimeMode runtime_mode = 4;
+}
+
+// A phone-selected default for one agent tool. Model and thinking level are stored as a pair.
+message AgentDefault {
+  string tool = 1;
+  string model = 2;
+  string thinking_level = 3;
+}
+
+message AgentDefaultResponse {
+  AgentDefault default = 1;
+}
+
+message GetAgentDefaultRequest {
+  string tool = 1;
+}
+
+message SetAgentDefaultRequest {
+  string tool = 1;
+  string model = 2;
+  string thinking_level = 3;
+}
+
+message ClearAgentDefaultRequest {
+  string tool = 1;
+}
+
+enum RuntimeRequestKind {
+  RUNTIME_REQUEST_KIND_UNSPECIFIED = 0;
+  RUNTIME_REQUEST_KIND_APPROVAL = 1;
+  RUNTIME_REQUEST_KIND_USER_INPUT = 2;
+}
+
+message RuntimeRequestOption {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+  string preview = 4;
+}
+
+message RuntimeQuestion {
+  string id = 1;
+  string header = 2;
+  string question = 3;
+  repeated RuntimeRequestOption options = 4;
+  bool multi_select = 5;
+  bool allow_custom_answer = 6;
+}
+
+message RuntimeRequest {
+  string request_id = 1;
+  RuntimeRequestKind kind = 2;
+  bool resolved = 3;
+  string title = 4;
+  string detail = 5;
+  string tool_name = 6;
+  repeated RuntimeRequestOption approval_options = 7;
+  repeated RuntimeQuestion questions = 8;
+  bool dismissible = 9;
+}
+
+message RuntimeAnswer {
+  string question_id = 1;
+  repeated string selected_values = 2;
+  string custom_text = 3;
+}
+
+message RespondRuntimeRequest {
+  string session_id = 1;
+  string request_id = 2;
+  reserved 3 to 6;
+  oneof response {
+    RuntimeApproval approval = 7;
+    RuntimeAnswers answers = 8;
+    RuntimeCancel cancel = 9;
+  }
+}
+
+message RuntimeApproval {
+  string decision = 1;
+  string feedback = 2;
+}
+
+message RuntimeAnswers {
+  repeated RuntimeAnswer items = 1;
+}
+
+message RuntimeCancel {
+}
+
+message InterruptTurnRequest {
+  string session_id = 1;
+}
+
+message ChangedFile {
+  string path = 1;
+  string status = 2; // "M", "A", "D", "R", "??"
+  int32 added = 3;
+  int32 removed = 4;
+}
+
+message DiagnosticItem {
+  string file = 1;
+  uint32 line = 2;
+  uint32 col = 3;
+  string severity = 4; // "error", "warn", "info", "hint"
+  string message = 5;
+  string source = 6;
+}
+
+message GetWorkspaceContextRequest {
+  string session_id = 1;
+  string cwd = 2;
+  bool include_diff = 3;
+}
+
+message WorkspaceContext {
+  string cwd = 1;
+  string git_branch = 2;
+  repeated ChangedFile changed_files = 3;
+  string git_diff = 4;
+  bool nvim_connected = 5;
+  string nvim_server = 6;
+  string nvim_file = 7;
+  uint32 nvim_line = 8;
+  repeated DiagnosticItem diagnostics = 9;
+  repeated string open_buffers = 10;
+}
+
+message OpenInNvimRequest {
+  string session_id = 1;
+  string tool = 2;
+  string cwd = 3;
+  string conversation_id = 4;
+  bool stop_remote_rpc = 5;
+}
+
+message OpenInNvimResponse {
+  bool opened = 1;
+  string nvim_server = 2;
+  string resume_command = 3;
+  string message = 4;
+}
+
+// --- Workspace browsing (read-only) ---------------------------------------
+// Directory listing and file reads for the phone's workspace file browser.
+// Both stay inside the allow-listed workspace that owns the session cwd and
+// never follow a symlink out of it.
+
+message ListDirRequest {
+  // Preferred: resolve the workspace root from the session. If empty, cwd must
+  // fall inside the allow-listed workspaces.
+  string session_id = 1;
+  string cwd = 2;
+  // Directory to list, relative to the workspace root. Empty means the root.
+  string rel_path = 3;
+}
+
+message DirEntry {
+  // Base name only; never contains a separator.
+  string name = 1;
+  bool is_dir = 2;
+  uint64 size_bytes = 3;
+  // Modification time, milliseconds since the Unix epoch. 0 when unknown.
+  int64 mod_unix_ms = 4;
+  bool is_git_repo = 5;
+}
+
+message ListDirResponse {
+  string root_cwd = 1;
+  // Echo of the listed directory, relative to root_cwd. Empty means the root.
+  string rel_path = 2;
+  // Directories first, then files, each sorted by name.
+  repeated DirEntry entries = 3;
+  // True when the directory had more entries than the cap.
+  bool truncated = 4;
+}
+
+message ReadFileRequest {
+  string session_id = 1;
+  string cwd = 2;
+  // File to read, relative to the workspace root.
+  string rel_path = 3;
+  uint64 offset = 4;
+  // Bytes to read. 0 means the bridge default chunk.
+  uint32 limit = 5;
+}
+
+message ReadFileResponse {
+  string rel_path = 1;
+  // Size of the whole file on disk, even when only a chunk is returned.
+  uint64 total_size = 2;
+  bytes data = 3;
+  uint64 next_offset = 4;
+  bool eof = 5;
+  // True when the first bytes of the file contain NUL (not text).
+  bool is_binary = 6;
+  // True when the file is larger than the bridge's read cap; data then stops
+  // at the cap and eof stays false.
+  bool truncated = 7;
+}
+
+// --- Out-of-band /btw side questions & session compaction -----------------
+
+message BtwMessage {
+  // "user" or "assistant"
+  string role = 1;
+  string text = 2;
+}
+
+message BtwQueryRequest {
+  string session_id = 1;
+  // Optional fallback metadata when session_id is a PTY or non-live history session.
+  string tool = 2;
+  string cwd = 3;
+  string conversation_id = 4;
+  string question = 5;
+  string quote_author = 6;
+  string quote_excerpt = 7;
+  repeated BtwMessage history = 8;
+}
+
+message BtwQueryResponse {
+  string answer = 1;
+  string model = 2;
+  string tool = 3;
+}
+
+message CompactSessionRequest {
+  string session_id = 1;
+  string instructions = 2;
+}
+
+message CompactSessionResponse {
+  bool started = 1;
+  string status = 2;
+}
+
+message BrowseHostDirsRequest {
+  string path = 1;
+  bool include_hidden = 2;
+}
+
+message HostDirEntry {
+  string name = 1;
+  string path = 2;
+  bool is_workspace = 3;
+  bool is_git_repo = 4;
+}
+
+message BrowseHostDirsResponse {
+  string current_path = 1;
+  string parent_path = 2;
+  string home_path = 3;
+  repeated HostDirEntry dirs = 4;
+  repeated string workspace_paths = 5;
+}
+
+message AddWorkspaceRequest {
+  string parent_path = 1;
+  string folder_name = 2;
+  string path = 3;
+  bool register_workspace = 4;
+}
+
+message AddWorkspaceResponse {
+  string path = 1;
+  repeated Workspace workspaces = 2;
+  bool added = 3;
+  bool created_dir = 4;
+}
+
+// --- Native PTY terminal streaming & RPC-to-Terminal hot switch -------------
+
+message PtyOutput {
+  // Raw VT100/xterm byte stream from the attached PTY.
+  bytes data = 1;
+  // Authoritative remote pane width in columns.
+  uint32 cols = 2;
+  // Authoritative remote pane height in rows.
+  uint32 rows = 3;
+  // True when a desktop client (outside sidekick-bridge) is also attached to this mux session.
+  bool attached_locally = 4;
+  // True on the initial attach snapshot/burst so the client resets its terminal state cleanly.
+  bool reset = 5;
+}
+
+message PtyWriteRequest {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message PtyResizeRequest {
+  string session_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+  // When false and a desktop client is attached, the bridge keeps the desktop pane size
+  // instead of shrinking the desktop window and reports the authoritative pane size back.
+  bool force = 4;
+}
+
+message SwitchToTerminalRequest {
+  string session_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+}
+
+message SwitchToTerminalResponse {
+  Session session = 1;
+}
+
+enum AgentAction {
+  AGENT_ACTION_UNSPECIFIED = 0;
+  AGENT_ACTION_CHECK = 1;
+  AGENT_ACTION_INSTALL = 2;
+  AGENT_ACTION_RESTART = 3;
+}
+
+message AgentMaintenanceRequest {
+  string session_id = 1;
+  string conversation_id = 2;
+  AgentAction action = 3;
+  string target_version = 4;
+}
+
+message AgentMaintenanceResponse {
+  string installed_version = 1;
+  string latest_version = 2;
+  bool update_available = 3;
+  Session session = 4;
+}

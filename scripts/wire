@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../Rust"
+case "$1" in
+    ipa) triple=aarch64-apple-ios ;;
+    iPhone|iPad) triple=aarch64-apple-ios-sim ;;
+    *) exit 2 ;;
+esac
+rustup target add "$triple"
+cargo test --locked --lib
+cargo build --locked --features cli
+mkdir -p ../Generated
+target/debug/bindings generate --library target/debug/libsidekick_wire.dylib --language swift --out-dir ../Generated --no-format
+mv ../Generated/sidekick_wireFFI.modulemap ../Generated/module.modulemap
+IPHONEOS_DEPLOYMENT_TARGET=26.0 cargo build --locked --release --lib --target "$triple"
+cp "target/$triple/release/libsidekick_wire.a" ../Generated/

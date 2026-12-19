@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- 引入与 Bridge 同源的 Noise 传输、V3 protobuf 和 iOS Swift 绑定，覆盖首次配对、固定公钥重连和分块测试。
 - 聊天支持消息搜索定位与高亮、引用跳转、草稿引用恢复、复制全文和系统分享。
 - 接入 HTTPS 中继、GitHub 登录、TOTP、设备登记、Keychain、凭据轮换和真实工作站列表。
 - 应用墨色工作台设计，统一终端标识、文件名与阅读列，iPad 自动展示首条会话，代码支持行号、展开和分享。

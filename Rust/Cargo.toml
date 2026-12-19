@@ -1,0 +1,29 @@
+[package]
+name = "sidekick_wire"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "bindings"
+path = "src/bindings.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+uniffi = "0.29.4"
+prost-reflect = { version = "0.16", features = ["serde"] }
+serde_json = "1"
+snow = { version = "=0.9.6", default-features = false, features = ["default-resolver"] }
+getrandom = "0.3"
+base64 = "0.22"
+flate2 = "1"
+thiserror = "2"
+
+[build-dependencies]
+protox = "0.9"
