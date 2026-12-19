@@ -1,6 +1,6 @@
-# Linux 开发、云端构建与免费自签
+# 云端构建与 iPhone、iPad 免费自签
 
-开发者可使用 Linux 和个人 Apple 账号在自己的设备上测试。GitHub 负责构建，设备负责签名。首次真机安装和续签仍需在设备上验证。
+**iPad 需要 iPadOS 26.0 或更高版本。** 在「设置 → 通用 → 关于本机」查看系统版本。iPhone 与 iPad 共用同一个 IPA。首次安装准备一台 Linux 或 Windows 电脑、一根 USB 数据线、Wi-Fi 和免费 Apple 账号。无需 Mac，也无需把 Apple 账号、验证码或配对文件上传到 GitHub。
 
 ## GitHub Actions 构建
 
@@ -17,10 +17,18 @@
 
 ## 每台设备首次安装
 
-1. 按 [SideStore 准备指南](https://docs.sidestore.io/docs/installation/prerequisites) 在 Linux 安装 iLoader，在设备安装 LocalDevVPN。通过 USB 连接、解锁并信任电脑。
+1. 按 [SideStore 准备指南](https://docs.sidestore.io/docs/installation/prerequisites) 在电脑安装 iLoader。Linux 还需要 `usbmuxd`，Windows 按指南安装 iTunes。在 iPad 或 iPhone 上设置锁屏密码并安装 LocalDevVPN。通过 USB 连接、解锁并信任电脑。
 2. 按 [安装指南](https://docs.sidestore.io/docs/installation/install) 在 iLoader 登录 Apple 账号，安装 SideStore 稳定版。按系统提示信任开发者、开启开发者模式并重启。
 3. 连接 Wi-Fi，开启 LocalDevVPN，在 SideStore 登录相同账号并先刷新 SideStore 本身。
-4. 构建可用后，下载并解压 Actions 产物的外层 ZIP，保留 IPA 文件。核对摘要后，在 SideStore 的 My Apps 页面点加号，选择 IPA 完成本机签名和安装。
+4. 登录 GitHub，在 [iOS Actions](https://github.com/DDGRCF/sidekick.ios/actions/workflows/ios.yml) 选择成功的 main 构建，下载 `Sidekick-unsigned`。在「文件」中只解压外层 ZIP，保留 `Sidekick-unsigned.ipa`。也可以在 Linux 解压后运行 `sha256sum -c SHA256SUMS`，再将 IPA 传到设备。
+5. 保持 Wi-Fi 和 LocalDevVPN 已连接，在 SideStore 的 My Apps 页面点加号，选择 IPA 完成本机签名和安装。
+
+## iPad 首次测试
+
+- 打开「浏览离线示例」，横屏、竖屏和缩小窗口各试一次。切换会话、展开代码、输入草稿，确认键盘不会挡住输入框，重启后草稿仍在。
+- 按[工作站连接流程](../README.md#连接真实工作站)登录并扫码配对。在测试目录发一条消息，核对流式回复、断线重连及历史是否重复。用无敏感信息的小文件试上传和下载，选择本地文件后会立即上传。
+- 从会话菜单保存离线副本，断网后到「工作站 → 离线副本」核对内容。测试期间保持登录，退出登录会清除远程草稿和离线副本。
+- 记录 iPad 型号、系统版本、构建包内的 `commit.txt` 和复现步骤。截图时遮住账号信息、配对码和二维码。
 
 ## 更新与续签
 
