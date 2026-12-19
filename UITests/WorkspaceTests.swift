@@ -64,6 +64,11 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(request.waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["remoteSend"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["inlinePreview"].firstMatch.waitForExistence(timeout: 15))
+        let jump = app.buttons["jumpToLatest"].firstMatch
+        if jump.exists {
+            XCTAssertLessThanOrEqual(jump.frame.maxY, request.frame.minY)
+            XCTAssertFalse(jump.frame.intersects(app.buttons["remoteSend"].firstMatch.frame))
+        }
         capture("RemoteChat")
         request.tap()
         let deny = app.buttons["approval-deny"].firstMatch

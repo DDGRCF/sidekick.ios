@@ -71,6 +71,7 @@ struct ConversationView: View {
                 .frame(maxWidth: SidekickStyle.readingWidth)
                 .frame(maxWidth: .infinity)
             }
+            .defaultScrollAnchor(remote != nil && follow && !searching ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(remote?.entry.label ?? offline?.title ?? "本地演示")
             .navigationBarTitleDisplayMode(.inline)
@@ -115,9 +116,21 @@ struct ConversationView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let remote, let space, !searching {
-                    RemoteComposer(chat: remote, space: space, editing: $editing) { id in
-                        editing = false
-                        proxy.scrollTo(id, anchor: .top)
+                    VStack(spacing: 0) {
+                        if !follow {
+                            Button("回到最新", systemImage: "arrow.down") {
+                                proxy.scrollTo("tail", anchor: .bottom)
+                            }
+                            .font(.footnote.weight(.medium))
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .glassEffect()
+                            .accessibilityIdentifier("jumpToLatest")
+                        }
+                        RemoteComposer(chat: remote, space: space, editing: $editing) { id in
+                            editing = false
+                            proxy.scrollTo(id, anchor: .top)
+                        }
                     }
                 } else if let session, !searching {
                     DraftComposer(session: session, editing: $editing,
@@ -140,12 +153,6 @@ struct ConversationView: View {
             }
             .onChange(of: remote?.timeline.streaming.number("revision")) { _, _ in
                 if follow && !searching { proxy.scrollTo("tail", anchor: .bottom) }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if remote != nil && !follow && !searching {
-                    Button("回到最新", systemImage: "arrow.down") { proxy.scrollTo("tail", anchor: .bottom) }
-                        .labelStyle(.iconOnly).buttonStyle(MessageButtonStyle()).glassEffect().padding(.trailing, 12)
-                }
             }
             .onChange(of: currentHit) { _, id in
                 if let id { proxy.scrollTo(id, anchor: .top) }
