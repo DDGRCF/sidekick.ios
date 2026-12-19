@@ -126,6 +126,44 @@ final class RemoteWorkspace: Identifiable {
         try activate(reply.object("session"))
     }
 
+    func resume(_ item: RemoteEntry) async throws {
+        guard let link, item.relation != 1, !item.conversation.isEmpty else { throw LinkError.invalid }
+        let result = try await link.call("list_sessions", [:], "sessions")
+        guard self.link === link, chat?.entry == item else { return }
+        let matches = result.rows("sessions").filter { row in
+            row.string("tool") == item.tool && row.string("cwd") == item.cwd &&
+            row.object("conversation").string("id") == item.conversation
+        }
+        if let exact = matches.first(where: { $0.string("id") == item.liveID }) {
+            try activate(exact)
+        } else if matches.count == 1, let row = matches.first {
+            try activate(row)
+        } else if !matches.isEmpty {
+            throw LinkError.rejected("有多个运行中的实例，请在「进行中」选择。")
+        } else if item.resumable {
+            try await start(tool: item.tool, cwd: item.cwd, resume: item.conversation)
+        } else { throw LinkError.rejected("工作站上的会话已经结束。") }
+    }
+
+    func switchMode(_ source: RemoteChat) async throws {
+        guard let link, chat === source, source.canWrite, !source.running else { throw LinkError.invalid }
+        let row: Fields
+        if source.entry.terminal {
+            let native = ["source_terminal_id": source.entry.sessionID]
+            let reply = try await link.call("start_session", ["tool": "pi", "cwd": source.entry.cwd,
+                                            "native": native], "session_started")
+            row = reply.object("session")
+        } else {
+            let reply = try await link.call("switch_to_terminal", ["session_id": source.entry.sessionID,
+                                            "cols": 80, "rows": 24], "switch_to_terminal_resp")
+            row = reply.object("session")
+        }
+        guard self.link === link, chat === source else { return }
+        try activate(row)
+        live.removeAll { $0.id == source.entry.id && $0.id != chat?.entry.id }
+        chat?.draft = source.draft
+    }
+
     func activate(_ session: Fields) throws {
         let row = RemoteEntry(session)
         guard !row.sessionID.isEmpty else { throw LinkError.invalid }

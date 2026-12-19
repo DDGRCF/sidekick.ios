@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline}.swift Tests/ChatContract.swift -o build/chat-contract
+    Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,ComposerToken}.swift Tests/ChatContract.swift -o build/chat-contract
 build/chat-contract
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
     Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,RemoteEntry}.swift \

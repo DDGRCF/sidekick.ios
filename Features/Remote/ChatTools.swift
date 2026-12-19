@@ -18,6 +18,7 @@ struct ChatTools: View {
                 if let message = chat.error { Text(message).foregroundStyle(.red) }
                 if loading || chat.busy { ProgressView() }
                 switch panel {
+                case .related: RelatedSessions(chat: chat, space: space)
                 case .commands: commands
                 case .files: files
                 case .context: changes
@@ -191,6 +192,9 @@ struct ChatTools: View {
                     Button { mode = value } label: { choice(modeName(value), active: config.number("runtime_mode") == value) }
                 }
             }.disabled(chat.busy)
+        }
+        if !config.string("model").isEmpty {
+            AgentPreferences(chat: chat)
         }
         if let quota = config["quota"] as? Fields {
             Section("额度") {

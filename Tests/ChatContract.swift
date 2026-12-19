@@ -15,6 +15,11 @@ struct ChatContract {
         precondition(ChatMessage.results(in: messages, query: "missing").isEmpty)
         precondition(prompt.quoting(in: "已有草稿") == "> 找一下 Swift 代码\n\n已有草稿")
         precondition(answer.quoting(in: "").contains("> Test.swift\n> ```\n> let x = 42\n> ```"))
+        precondition(ComposerToken("/di")?.inserting("/diff") == "/diff ")
+        precondition(ComposerToken("查看 @src/m")?.inserting("src/main.rs") == "查看 @src/main.rs ")
+        for draft in ["", "user@example.com", "正文 /tmp", "/usr/bin", "已选 @README.md "] {
+            precondition(ComposerToken(draft) == nil)
+        }
         var timeline = Timeline()
         let live: Fields = ["seq": "10", "id": "m10", "role": 2, "conversation_id": "a",
                             "parts": [["text": ["text": "新回复\n~~~swift\nlet value = 7\n~~~"]]]]

@@ -29,7 +29,7 @@ Rust/                           独立 Cargo 包
   src/noise/                    同源 snow、分块和重组
   src/lib.rs                    UniFFI、prost-reflect 与互操作测试
 Generated/                      scripts/wire 生成的绑定与目标静态库，不纳入版本控制
-Resources/                      资源目录与字符串目录（规划）
+Resources/Assets.xcassets/      主屏幕图标的标准、深色和着色版本
 Tests/                          RelayContract、ChatContract、RemoteContract 命令行测试
 UITests/                        按用户流程组织的 XCUITest
 scripts/                        工程生成、构建和验证脚本

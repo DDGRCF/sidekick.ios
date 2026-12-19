@@ -49,6 +49,7 @@ struct ChatMenu: View {
     let chat: RemoteChat
     let space: RemoteWorkspace
     @State private var stopping = false
+    @State private var switching = false
 
     var body: some View {
         Menu("会话操作", systemImage: "ellipsis") {
@@ -58,11 +59,18 @@ struct ChatMenu: View {
                     Button("交接会话", systemImage: "arrow.right.arrow.left") { chat.panel = .handover }
                     Button("压缩上下文", systemImage: "arrow.down.right.and.arrow.up.left") { chat.panel = .compact }
                 }
+                if (!chat.entry.terminal && space.capabilities.contains("native_pty_v1")) ||
+                    (chat.entry.terminal && chat.entry.tool == "pi" && space.capabilities.contains("pi_terminal_return_v1")) {
+                    Button(chat.entry.terminal ? "切回对话" : "切到终端", systemImage: "terminal") { switching = true }
+                        .disabled(chat.busy || chat.running || !chat.requests.isEmpty)
+                }
                 Button("工作区改动", systemImage: "point.3.connected.trianglepath.dotted") { chat.panel = .context }
             }
             if !chat.conversation.isEmpty {
                 Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = chat.conversation }
-                if chat.entry.relation != 1 {
+                Button("关联会话", systemImage: "list.bullet.indent") { chat.panel = .related }
+                    .disabled(!chat.connected)
+                if chat.entry.relation != 1 && chat.entry.tool.lowercased() == "codex" {
                     Button("新建分支", systemImage: "arrow.triangle.branch") {
                         chat.perform { try await space.start(tool: chat.entry.tool, cwd: chat.entry.cwd,
                                                              resume: chat.conversation, fork: true) }
@@ -70,8 +78,16 @@ struct ChatMenu: View {
                 }
             }
             if chat.canWrite {
+                if chat.running && !chat.entry.terminal {
+                    Button("停止生成", systemImage: "stop.fill") {
+                        chat.perform { _ = try await chat.link.call("interrupt_turn", chat.base) }
+                    }
+                }
                 Button("结束会话", systemImage: "stop.circle", role: .destructive) { stopping = true }
             }
+        }
+        .confirmationDialog("切换会重启工作站上的工具进程，继续吗？", isPresented: $switching, titleVisibility: .visible) {
+            Button("确认切换") { chat.perform { try await space.switchMode(chat) } }
         }
         .confirmationDialog("结束工作站上的会话？", isPresented: $stopping, titleVisibility: .visible) {
             Button("结束会话", role: .destructive) {
@@ -114,11 +130,11 @@ struct RemoteComposer: View {
                 if chat.error == nil { ProgressView() }
                 else { Button("重试订阅") { Task { await chat.load(chat.link) } } }
             } else if chat.entry.sessionID.isEmpty {
-                if chat.entry.relation == 1 || !chat.entry.resumable {
+                if chat.entry.relation == 1 || (!chat.entry.resumable && chat.entry.liveID.isEmpty) {
                     Text(chat.entry.relation == 1 ? "子任务 · 只读" : "历史记录 · 只读").foregroundStyle(.secondary)
                 } else {
                     Button("继续这段对话", systemImage: "arrow.turn.up.right") {
-                        chat.perform { try await space.start(tool: chat.entry.tool, cwd: chat.entry.cwd, resume: chat.conversation) }
+                        chat.perform { try await space.resume(chat.entry) }
                     }.disabled(chat.busy)
                 }
             } else {
@@ -139,7 +155,9 @@ struct RemoteComposer: View {
                     }.padding(.leading, 10)
                 }
                 if chat.entry.terminal || chat.dialog.flag("open") { keys }
-                if !chat.config.string("model").isEmpty {
+                if !chat.entry.terminal, editing.wrappedValue, let token = ComposerToken(chat.draft) {
+                    ComposerSuggestions(chat: chat, token: token)
+                } else if !chat.config.string("model").isEmpty {
                     Button { chat.panel = .config } label: {
                         HStack(spacing: 6) {
                             Text(chat.config.string("model")).lineLimit(1)

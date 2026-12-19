@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 enum ChatPanel: String, Identifiable {
+    case related = "关联会话"
     case config = "模型与权限", commands = "命令", files = "工作区文件", context = "工作区改动"
     case handover = "交接会话", btw = "旁白追问", request = "等待回复", compact = "压缩上下文"
     var id: String { rawValue }
