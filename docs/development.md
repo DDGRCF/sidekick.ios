@@ -11,11 +11,12 @@ App/
 Features/
   Workspace/WorkspaceView.swift 工作站导航、选中会话和分栏
   Chat/ConversationView.swift   消息阅读和草稿编辑
-  Auth/                         登录与配对（规划）
+  Auth/                         登录、验证器和恢复码
+  Stations/                     真实工作站列表与退出
 Demo/
   DemoSession.swift             离线样例及演示数据（不含真实凭据）
 DesignSystem/                   跨功能复用的颜色、排版、控件
-Packages/SidekickKit/           本地 Swift 包（规划）
+Packages/SidekickKit/           当前由 XcodeGen 直接编入应用，后续拆为本地 Swift 包
   Sources/
     Domain/                     值类型、仓库协议、业务错误
     Session/                    会话协调、重连调度、订阅生命周期
@@ -28,6 +29,7 @@ Rust/                           Cargo workspace（规划）
   crates/ffi/                   UniFFI 对外接口与错误转换
   fixtures/                     固定的跨语言互操作向量
 Resources/                      资源目录与字符串目录（规划）
+Tests/RelayContract.swift       使用注入的传输执行离线协议测试
 UITests/                        按用户流程组织的 XCUITest
 scripts/                        工程生成、构建和验证脚本
 project.yml                     XcodeGen 工程定义

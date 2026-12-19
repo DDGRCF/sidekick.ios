@@ -75,7 +75,11 @@ struct AccountView: View {
         }
         VStack(spacing: 12) {
             Button {
-                Task { await account.login(using: browser) }
+                Task {
+                    await account.login { url in
+                        try await browser.authenticate(using: url, callbackURLScheme: "sidekick")
+                    }
+                }
             } label: {
                 Label("通过 GitHub 登录", systemImage: "arrow.up.forward.circle")
                     .frame(maxWidth: .infinity, minHeight: 36)

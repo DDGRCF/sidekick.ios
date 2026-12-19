@@ -32,13 +32,12 @@ final class AccountModel {
         }
     }
 
-    func login(using browser: WebAuthenticationSession) async {
+    func login(authenticate: @MainActor (URL) async throws -> URL) async {
         await perform {
             let client = try RelayClient(address)
             address = client.origin.absoluteString
             let attempt = LoginAttempt()
-            let callback = try await browser.authenticate(using: attempt.start(at: client.origin),
-                                                          callbackURLScheme: "sidekick")
+            let callback = try await authenticate(attempt.start(at: client.origin))
             switch try await client.exchange(attempt.code(from: callback)) {
             case .authenticated(let tokens):
                 try await register(tokens)

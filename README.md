@@ -4,7 +4,17 @@
 
 **需要 iOS / iPadOS 26.0 或更高版本。** 旧设备可从提交 `4f5b97f` 重新构建支持系统 17 的离线演示版。
 
-当前可搜索五条示例会话、置顶多条会话、归档与恢复、复制对话 ID 和代码，分别输入和管理草稿。草稿保存在设备的应用偏好设置中，演示版不连接 Relay，也不发送消息。请勿输入敏感信息。
+## 连接真实工作站
+
+1. 确认中继地址。默认与 Android 正式版一致，自建中继填写系统信任的 HTTPS 地址，只含主机和可选端口。
+2. 点「通过 GitHub 登录」，在系统浏览器中授权。按提示输入验证器动态码或恢复码。若首次绑定验证器，先安全保存一次性恢复码。
+3. 登录后会向中继登记当前设备，并显示账号下的工作站。下拉刷新在线状态。退出会清除本机登录凭据，不会删除中继设备记录。再次授权可能产生新的设备记录。
+
+当前接入止于工作站目录。设备在线表示 Bridge 已连接中继，工作站配对、远程历史和真实收发尚未接通。
+
+## 离线示例
+
+点「浏览离线示例」可搜索五条示例会话、置顶多条会话、归档与恢复、复制对话 ID 和代码，分别输入和管理草稿。草稿保存在设备的应用偏好设置中，演示版不连接 Relay，也不发送消息。请勿输入敏感信息。
 
 在 [iOS Actions](https://github.com/DDGRCF/sidekick.ios/actions/workflows/ios.yml) 选择成功的 main 构建，下载 Sidekick-unsigned。解压外层 ZIP 后按[免费自签步骤](docs/distribution.md)安装。此包未经 Apple 签名，不能直接点开安装。
 
@@ -14,6 +24,7 @@ Linux 上编辑 Swift 和 project.yml，推送后查看 Actions 的构建日志�
 
 ```sh
 xcodegen generate
+scripts/test-relay
 scripts/build iPhone
 scripts/build iPad
 scripts/build ipa

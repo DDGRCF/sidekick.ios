@@ -77,6 +77,25 @@ struct RelayContract {
         let stations = try await client.stations(refreshed)
         precondition(stations.map(\.id) == ["d","a"])
         try await client.logout(refreshed.tokens)
+
+        let setup = try RelayClient(origin) { request in
+            let path = request.url?.path
+            switch path {
+            case "/auth/totp/enroll":
+                return (Data(#"{"secret":"test-secret"}"#.utf8), 200)
+            case "/auth/totp/confirm":
+                return (Data(#"{"recovery_codes":["backup"],"access_token":"a","refresh_token":"b","expires_at_ms":4}"#.utf8), 200)
+            case "/auth/token/exchange":
+                return (Data(#"{"access_token":"a","refresh_token":"b","expires_at_ms":4,"user_id":"user"}"#.utf8), 200)
+            default:
+                fatalError("Unexpected enrollment request")
+            }
+        }
+        guard case .authenticated = try await setup.exchange("direct") else { fatalError("Expected direct login") }
+        let secret = try await setup.enroll(ticket: "setup")
+        precondition(secret == "test-secret")
+        let (_, codes) = try await setup.verify(ticket: "setup", code: "123456", enrolling: true)
+        precondition(codes == ["backup"])
         print("Relay contract passed")
     }
 }

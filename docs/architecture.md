@@ -6,7 +6,13 @@
 
 构建基线为 [Xcode 27.3 (27C47)](https://developer.apple.com/news/releases/release-20261214h/) 和 [Swift 6.4.4](https://forums.swift.org/t/announcing-swift-6-4-4/91745)。工程中 SWIFT_VERSION 保持 6.0，表示 Swift 6 语言模式。编译器随 Xcode 选择，部署版本与 SDK 版本独立。
 
-当前实现限于 SwiftUI 离线会话、草稿和 XCUITest。下表中的网络、数据库和 Rust 核心是后续设计，接入时再引入相应依赖。
+## 0.5 登录与工作站目录
+
+系统浏览器从 /auth/github/start 开始，Relay 处理 GitHub 的 state 和授权码，最终回到 sidekick://auth/callback。客户端检查每次随机生成的 nonce 和一次性 code，向同一 HTTPS 源的 /auth/token/exchange 换取令牌。202 表示需要二次验证，使用 /auth/totp/verify，首次绑定则使用 /auth/totp/enroll 与 /auth/totp/confirm。恢复码仅在确认页展示，不写入钥匙串。
+
+登记前使用 CryptoKit 生成 X25519 设备密钥，仅向 /devices/pair 提交公钥。登记返回的设备令牌、私钥和中继地址整体写入仅限本机解锁时可读的 Keychain 项。GET /devices 仅展示未吊销的 bridge。临近过期或凭据被拒时，通过 /auth/token/refresh 轮换并持久化，只重试一次。多窗口共享 AccountModel，串行处理登录和刷新，避免重放。退出先清除本机凭据，再通知中继注销刷新令牌。离线示例有独立入口。
+
+scripts/test-relay 使用合成输入检查请求路径、响应、错误处理、轮换及跨源隔离。测试不会在真实中继登记设备。真机需要另外核对浏览器回调、自签后钥匙串读写、重启恢复和退出。WebSocket、Noise 配对、远程会话与数据库仍属于后续设计。
 
 ## 技术栈
 
