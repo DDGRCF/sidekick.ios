@@ -20,6 +20,11 @@ final class SummaryStore {
         if let library { titles = (try? library.summaryTitles()) ?? [:] }
     }
 
+    func title(_ key: String, fallback: String) -> String {
+        let saved = titles[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? fallback : saved
+    }
+
     func load(_ key: String) {
         guard records[key] == nil else { return }
         do {

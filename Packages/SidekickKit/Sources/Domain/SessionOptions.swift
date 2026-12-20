@@ -2,14 +2,37 @@ import Foundation
 
 struct SessionOptions {
     let config: Fields
+    let models: [Fields]
+    let modelID: String
+    let currentModel: Fields
 
-    var models: [Fields] {
-        config.rows("available_models").filter { !$0.string("id").isEmpty }
+    init(config: Fields) {
+        self.config = config
+        let available = config.rows("available_models").filter {
+            !$0.string("id").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        models = available
+        // The session's explicit model ID overrides stale flags. Multiple current flags are ambiguous.
+        let reported = config.string("model")
+        if reported.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let flagged = available.filter { $0.flag("current") }
+            let current: Fields = flagged.count == 1 ? flagged[0] : [:]
+            currentModel = current
+            modelID = current.string("id")
+        } else {
+            modelID = reported
+            currentModel = available.first { $0.string("id") == reported } ?? [:]
+        }
+    }
+
+    var modelTitle: String {
+        let name = currentModel.string("name").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { return name }
+        return modelID.isEmpty ? "选择模型" : modelID
     }
 
     func selected(_ model: Fields) -> Bool {
-        let id = config.string("model")
-        return id.isEmpty ? model.flag("current") : id == model.string("id")
+        !modelID.isEmpty && modelID == model.string("id")
     }
 
     func matchingModels(_ query: String) -> [Fields] {
@@ -34,8 +57,7 @@ struct SessionOptions {
 
     var levels: [String] {
         let advertised = config["available_thinking_levels"] as? [String] ?? []
-        let model = models.first(where: selected)
-        let perModel = model?["thinking_levels"] as? [String] ?? []
+        let perModel = currentModel["thinking_levels"] as? [String] ?? []
         var seen = Set<String>()
         return (perModel.isEmpty ? advertised : perModel).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
@@ -71,23 +93,34 @@ struct QuotaWindow {
         reset = (1...253402300799).contains(time) ? Date(timeIntervalSince1970: Double(time)) : nil
     }
 
+    private static func family(_ name: String) -> String? {
+        let name = name.lowercased()
+        if name.contains("gemini") { return "gemini " }
+        if name.contains("claude") || name.contains("gpt") { return "claude/gpt " }
+        return nil
+    }
+
     /// In mixed accounts a Gemini reset does not apply to Claude or GPT.
-    static func current(_ quota: Fields, model: String) -> [QuotaWindow] {
+    static func current(_ quota: Fields, model: String, name: String = "") -> [QuotaWindow] {
         let all = windows(quota)
-        let family: String
-        let name = model.lowercased()
-        if name.contains("gemini") { family = "gemini " }
-        else if name.contains("claude") || name.contains("gpt") { family = "claude/gpt " }
-        else { return all }
         let grouped = all.contains {
             let label = $0.label.lowercased()
             return label.hasPrefix("gemini ") || label.hasPrefix("claude/gpt ")
         }
-        return grouped ? all.filter { $0.label.lowercased().hasPrefix(family) } : all
+        guard grouped else { return all }
+        guard let bucket = family(model) ?? family(name) else { return [] }
+        return all.filter { $0.label.lowercased().hasPrefix(bucket) }
+    }
+
+    private var groupOrder: Int {
+        let lower = label.lowercased()
+        if lower.hasPrefix("gemini ") { return 0 }
+        if lower.hasPrefix("claude/gpt ") { return 1 }
+        return 2
     }
 
     static func windows(_ quota: Fields) -> [QuotaWindow] {
-        quota.rows("windows").compactMap(QuotaWindow.init)
+        quota.rows("windows").compactMap(QuotaWindow.init).sorted { $0.groupOrder < $1.groupOrder }
     }
 }
 

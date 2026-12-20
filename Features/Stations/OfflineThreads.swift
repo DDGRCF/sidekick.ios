@@ -7,7 +7,7 @@ struct OfflineThreads: View {
     @State private var search = ""
 
     private func title(_ copy: SavedThread) -> String {
-        library.summaries.titles["copy/" + copy.id] ?? copy.title
+        library.summaries.title("copy/" + copy.id, fallback: copy.title)
     }
 
     var body: some View {
@@ -24,10 +24,13 @@ struct OfflineThreads: View {
                 NavigationLink {
                     OfflineReader(library: library, copy: copy)
                 } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: title(copy)).font(.headline)
-                        Text("\(copy.station) · \(copy.count) 条 · \(copy.savedAt.formatted())")
-                            .font(.footnote).foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        if let tool = copy.tool { AgentIcon(tool: tool) }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: title(copy)).font(.headline)
+                            Text("\(copy.station) · \(copy.count) 条 · \(copy.savedAt.formatted())")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }.padding(.vertical, 6)
                 }
                 .swipeActions {

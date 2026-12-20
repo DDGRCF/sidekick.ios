@@ -38,7 +38,60 @@ import Foundation
 }
 
 @main struct RemoteContract {
+    private static func checkHistory() {
+        func item(_ id: String, _ parent: String = "", _ relation: Int = 0,
+                  tool: String = "codex", preview: String = "", cwd: String = "") -> RemoteEntry {
+            RemoteEntry(["tool": tool, "conversation": ["id": id], "title": " \n", "cwd": cwd,
+                         "parent_id": parent, "relation": relation, "preview": preview], history: true)
+        }
+        let root = item("main")
+        let live = RemoteEntry(["id": "instance", "tool": "codex", "conversation": ["id": "main"]])
+        precondition(live.copyID(conversation: "main") == root.id)
+        precondition(live.copyID(conversation: "other") != root.id && live.copyID(conversation: "") == live.id)
+        let branch = item("branch", "main", 2)
+        let nested = item("sub", "branch", 1)
+        let other = item("main", tool: "claude")
+        let orphan = item("detached", "main", 1, tool: "pi")
+        let visible = [nested, other, root, branch, branch, orphan]
+        let groups = HistoryGroup.group(visible)
+        precondition(groups.map(\.main) == [root, other, orphan])
+        precondition(groups[0].related == [nested, branch] && groups[1].related.isEmpty)
+        let flat = HistoryGroup.group(visible, searching: true)
+        precondition(flat.map(\.main) == [nested, other, root, branch, orphan] && flat.allSatisfy { $0.related.isEmpty })
+        let pinned = HistoryGroup.group(visible, pinned: [branch.historyKey])
+        precondition(pinned.first?.main == branch && pinned.first?.related == [nested])
+        let loop = HistoryGroup.group([item("a", "b", 2), item("b", "a", 1), item("c", "c", 1)])
+        precondition(loop.count == 2 && loop[0].main.conversation == "a" && loop[0].related.count == 1)
+        let early = HistoryConnections(current: branch.historyKey, source: nil, entries: [root, nested])
+        precondition(early.parent == nil && early.subtasks == [nested])
+        let complete = HistoryConnections(current: branch.historyKey, source: nil, entries: visible)
+        precondition(complete.parent == root && complete.subtasks == [nested] && complete.branches.isEmpty)
+        precondition(HistoryConnections(current: root.historyKey, source: nil, entries: visible).branches == [branch])
+
+        precondition(root.label == "main" && root.historyDetail(title: "main").text == "暂无消息预览")
+        let original = "查看  [说明](https://example.invalid/abc(v2))\n /tmp/input.txt  和 ![布局](file:///tmp/a"
+        let cleaned = item("sample", preview: original, cwd: #"C:\Projects\Sidekick\"#)
+        precondition(cleaned.preview == original && cleaned.displayPreview == "查看 说明 和 布局")
+        let fallback = cleaned.historyDetail(title: " 查看 说明  和 布局 ")
+        precondition(fallback.folder && fallback.text == "Sidekick")
+        precondition(item("r", cwd: "/").folder == "根目录")
+        precondition(item("u", preview: #"https://example.invalid file:///a content://b ~/c C:\d"#).displayPreview.isEmpty)
+        precondition(item("p", preview: "看 [说明](https://example.invalid/a(b(c))) /tmp/log，继续").displayPreview == "看 说明，继续")
+        let sourced = item("f", "main", 2, preview: "已保存", cwd: "/home/demo/")
+        precondition(sourced.historyDetail(title: "修正分屏", source: "本机标题").text == "派生自 本机标题 · 已保存")
+        precondition(sourced.historyDetail(title: "已保存", source: "本机标题").text == "派生自 本机标题")
+
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let date = RemoteEntry(["updated_unix_ms": "3660000"], history: true)
+        precondition(date.historyTime(now: Date(timeIntervalSince1970: 7200), calendar: utc) == "01:01")
+        precondition(date.historyTime(now: Date(timeIntervalSince1970: 86400), calendar: utc) == "昨天")
+        precondition(date.historyTime(now: Date(timeIntervalSince1970: 172800), calendar: utc) == "01-01")
+        precondition(root.historyTime().isEmpty)
+    }
+
     @MainActor static func main() async {
+        checkHistory()
         let channel = TestChannel()
         let row: Fields = ["id": "s", "conversation": ["id": "a"], "tool": "test", "backend": 3]
         let chat = RemoteChat(entry: RemoteEntry(row), link: channel)
@@ -116,6 +169,24 @@ import Foundation
         catch { fatalError("Confirmed reasoning was rejected") }
         precondition(chat.config.string("thinking_level") == "high")
         precondition(next.calls.filter { $0 == "set_session_config" }.count == 3)
+        next.change = { _ in ["session_id": "s", "model": "other", "thinking_level": "low"] }
+        do {
+            try await chat.changeConfiguration("thinking_level", to: "low")
+            fatalError("Accepted a different model's reasoning level")
+        } catch LinkError.rejected {} catch { fatalError("Expected unconfirmed model") }
+        precondition(chat.options.modelID == "fast" && chat.config.string("thinking_level") == "medium")
+        next.change = { _ in
+            ["session_id": "s", "available_models": [["id": "new", "name": "新模型", "current": true] as Fields]]
+        }
+        do { try await chat.changeConfiguration("model", to: "new") }
+        catch { fatalError("Rejected the only current model") }
+        precondition(chat.options.modelID == "new" && chat.options.modelTitle == "新模型")
+        var assigned: String?
+        chat.conversationChanged = { assigned = $0 }
+        next.event?(["session_id": "other", "event_seq": "8", "updated": ["conversation": ["id": "wrong"]]])
+        precondition(assigned == nil)
+        next.event?(["session_id": "s", "event_seq": "8", "updated": ["conversation": ["id": "replacement"]]])
+        precondition(assigned == "replacement" && chat.conversation == "replacement")
         chat.leave()
         let readOnly = RemoteChat(entry: RemoteEntry(row, history: true), link: next)
         await readOnly.load(next)

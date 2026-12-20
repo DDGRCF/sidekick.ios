@@ -6,48 +6,62 @@ struct RelatedSessions: View {
     @State private var entries: [RemoteEntry] = []
     @State private var page = ""
     @State private var loading = false
+    @State private var failure: String?
 
     var body: some View {
+        let key = HistoryKey(tool: chat.entry.tool, conversation: chat.conversation)
+        let connections = HistoryConnections(current: key, source: chat.entry.sourceKey,
+                                             entries: entries + space.history)
         Section {
-            if entries.isEmpty && !loading {
+            if let parent = connections.parent { row(parent, role: "上级会话") }
+            ForEach(connections.branches) { row($0, role: "分支") }
+            ForEach(connections.subtasks) { row($0, role: "子任务 · 只读") }
+            if let failure {
+                Text(verbatim: failure).foregroundStyle(.secondary)
+            } else if connections.isEmpty && !loading {
                 Text("已加载的历史中没有关联会话。").foregroundStyle(.secondary)
             }
-            ForEach(entries) { entry in
-                Button {
-                    chat.panel = nil
-                    space.select(entry)
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.conversation == chat.entry.parent ? "上级会话" : entry.relation == 1 ? "子任务" : "分支")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(entry.label).font(.body.weight(.medium))
-                        Text(entry.preview).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                }
-            }
             if loading { ProgressView() }
-            else if !page.isEmpty { Button("继续查找") { Task { await load() } } }
+            else if failure != nil || !page.isEmpty {
+                Button(failure == nil ? "继续查找" : "重新查找") { Task { await load() } }
+            }
         }
         .task { await load() }
     }
 
+    private func row(_ entry: RemoteEntry, role: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: role).font(.caption).foregroundStyle(.secondary).padding(.leading, 10)
+            SessionEntryRow(entry: entry, title: space.displayTitle(entry), open: {
+                chat.panel = nil
+                space.select(entry)
+            })
+        }
+        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 2, trailing: 4))
+    }
+
     private func load() async {
         guard !loading else { return }
+        let conversation = chat.conversation
         loading = true
+        failure = nil
         defer { loading = false }
         do {
             let result = try await chat.link.call("list_history", [
-                "tool": chat.entry.tool, "cwd": chat.entry.cwd, "limit": 100, "page_token": page
+                "tool": chat.entry.tool, "limit": 100, "page_token": page
             ], "history")
-            guard !Task.isCancelled else { return }
-            var seen = Set(entries.map(\.id))
+            guard !Task.isCancelled, space.chat === chat, chat.conversation == conversation else { return }
+            var seen = Set(entries.map(\.historyKey))
             for row in result.rows("entries") {
                 let entry = RemoteEntry(row, history: true)
-                guard !entry.conversation.isEmpty, entry.conversation != chat.conversation else { continue }
-                if (entry.parent == chat.conversation || entry.conversation == chat.entry.parent),
-                   seen.insert(entry.id).inserted { entries.append(entry) }
+                guard entry.tool == chat.entry.tool, !entry.conversation.isEmpty,
+                      seen.insert(entry.historyKey).inserted else { continue }
+                entries.append(entry)
             }
-            page = result.string("next_page_token")
-        } catch { if !Task.isCancelled { chat.error = error.localizedDescription } }
+            let next = result.string("next_page_token")
+            page = next == page ? "" : next
+        } catch {
+            if !Task.isCancelled && chat.conversation == conversation { failure = error.localizedDescription }
+        }
     }
 }

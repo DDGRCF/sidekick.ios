@@ -46,8 +46,14 @@ final class RemoteChat {
     private(set) var loading = false
     private(set) var working: Bool
     private(set) var busy = false
-    private(set) var conversation: String
-    private(set) var config: Fields = [:]
+    private(set) var conversation: String {
+        didSet {
+            if conversation != oldValue && !conversation.isEmpty { conversationChanged?(conversation) }
+        }
+    }
+    @ObservationIgnored var conversationChanged: ((String) -> Void)?
+    private(set) var options = SessionOptions(config: [:])
+    var config: Fields { options.config }
     @ObservationIgnored private var configRevision = 0
     @ObservationIgnored private var usageRefresh: Task<Void, Never>?
     @ObservationIgnored var saveText: ((String) throws -> Void)?
@@ -146,7 +152,7 @@ final class RemoteChat {
 
     private func applyConfiguration(_ next: Fields) {
         configRevision += 1
-        config = next
+        options = SessionOptions(config: next)
         working = next.flag("is_running")
     }
 
@@ -173,8 +179,14 @@ final class RemoteChat {
         case "runtime_mode": failure = "未确认权限切换"
         default: throw LinkError.invalid
         }
+        let originalModel = options.modelID
         func confirms(_ snapshot: Fields) -> Bool {
             guard snapshot.string("session_id") == entry.sessionID else { return false }
+            if field == "model", let id = value as? String {
+                return !id.isEmpty && SessionOptions(config: snapshot).modelID == id
+            }
+            if field == "thinking_level", !originalModel.isEmpty,
+               SessionOptions(config: snapshot).modelID != originalModel { return false }
             if let text = value as? String { return !text.isEmpty && snapshot.string(field) == text }
             return snapshot.number(field) == (value as? Int)
         }
@@ -192,26 +204,23 @@ final class RemoteChat {
             try await refreshConfiguration()
             guard confirms(config) else { throw LinkError.rejected(failure) }
         }
-        if field == "model" { backfillUsage() }
+        backfillUsage()
     }
 
     private func backfillUsage() {
         usageRefresh?.cancel()
         guard canWrite, !config.isEmpty, !hasUsage else { return }
-        let selected = config.string("model")
+        let selected = options.modelID
         usageRefresh = Task { [weak self] in
             for delay in [700, 1500, 1500] {
                 do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
-                guard let self, self.canWrite, !self.hasUsage, self.config.string("model") == selected else { return }
+                guard let self, self.canWrite, !self.hasUsage, self.options.modelID == selected else { return }
                 try? await self.refreshConfiguration()
             }
         }
     }
 
-    private var hasUsage: Bool {
-        let usage = config.object("context_usage")
-        return !usage.isEmpty && (0...100).contains(usage.number("percent"))
-    }
+    private var hasUsage: Bool { options.contextPercent != nil }
 
     func history(earlier: Bool = false) async {
         guard !loading, !left, !conversation.isEmpty else { return }
@@ -264,7 +273,11 @@ final class RemoteChat {
             let next = updated.object("conversation").string("id")
             if !next.isEmpty && next != conversation { conversation = next; recover() }
         } else if let updated = event["config_updated"] as? Fields {
-            if updated.string("session_id") == entry.sessionID { applyConfiguration(updated) }
+            if updated.string("session_id") == entry.sessionID {
+                let previousModel = options.modelID
+                applyConfiguration(updated)
+                if previousModel != options.modelID { backfillUsage() }
+            }
         } else if let bytes = (event["screen"] as? Fields)?.bytes("ansi") {
             screen = String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: #"\x1b\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)

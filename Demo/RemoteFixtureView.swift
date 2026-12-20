@@ -69,6 +69,20 @@ struct RemoteFixtureView: View {
                 "last_reply_preview": "保留选中的会话，窗口变窄时优先显示正文。",
                 "conversation": ["id": "thread"]]
             return ["sessions": [session]]
+        case "list_history":
+            let now = Int(Date().timeIntervalSince1970 * 1000)
+            let history: [Fields] = [
+                ["tool": "Codex", "conversation": ["id": "sub"], "cwd": "/workspace/Sidekick",
+                 "parent_id": "branch", "relation": 1, "title": "检查焦点顺序",
+                 "preview": "已记录键盘导航路径。", "updated_unix_ms": String(now)],
+                ["tool": "Codex", "conversation": ["id": "branch"], "cwd": "/workspace/Sidekick",
+                 "parent_id": "thread", "relation": 2, "title": "窄屏返回手势",
+                 "preview": "查看 [分屏说明](https://example.invalid/layout)", "updated_unix_ms": String(now - 60_000)],
+                ["tool": "Codex", "conversation": ["id": "thread"], "cwd": "/workspace/Sidekick",
+                 "session_id": "fixture", "title": "侧栏在窄屏下的行为", "preview": "侧栏在窄屏下的行为",
+                 "updated_unix_ms": String(now - 120_000)]
+            ]
+            return ["entries": history]
         case "subscribe":
             let request: Fields = ["kind": 1, "request_id": "req", "title": "运行测试需要确认",
                 "detail": "在 Sidekick 工作区执行本地测试。", "approval_options": [
@@ -84,6 +98,14 @@ struct RemoteFixtureView: View {
                     "data": illustration[offset..<end].base64EncodedString(), "mime_type": "image/png",
                     "eof": end == illustration.count, "sha256_plain": Data(SHA256.hash(data: illustration)).base64EncodedString()]
         case "get_messages":
+            if body.string("conversation_id") != "thread" {
+                let request = body.string("conversation_id") == "sub" ? "检查焦点顺序" : "检查窄屏返回手势"
+                let rows: [Fields] = [
+                    ["seq": "1", "role": 1, "id": "request", "parts": [["text": ["text": request]]]],
+                    ["seq": "2", "role": 2, "id": "answer", "parts": [["text": ["text": "已记录键盘导航路径。"]]]]
+                ]
+                return ["messages": rows]
+            }
             let picture: Fields = ["media_id": "layout", "filename": "窗口布局.png", "kind": 1,
                                    "size_bytes": String(illustration.count), "mime_type": "image/png"]
             let rows: [Fields] = [

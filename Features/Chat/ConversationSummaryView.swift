@@ -49,13 +49,13 @@ struct ConversationHeading: View {
         Button { presenting = true } label: {
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(verbatim: store.titles[key] ?? original).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(verbatim: store.title(key, fallback: original)).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
                 }
                 if let remote {
                     HStack(spacing: 5) {
                         Circle().fill(remote.connected ? Color.mint : Color.secondary).frame(width: 6, height: 6)
-                        Text(verbatim: (remote.entry.cwd as NSString).lastPathComponent)
+                        Text(verbatim: remote.entry.folder ?? remote.entry.tool)
                             .lineLimit(1).truncationMode(.middle)
                     }.font(.caption.monospaced()).foregroundStyle(.secondary)
                 }

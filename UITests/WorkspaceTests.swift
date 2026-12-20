@@ -53,6 +53,42 @@ final class WorkspaceTests: XCTestCase {
     }
 
     @MainActor
+    func testHistoryGroupsAndSharedTitle() {
+        let app = XCUIApplication()
+        app.launchArguments.append("-test-remote-chat")
+        app.launch()
+        let history = app.buttons["sessionScope-1"].firstMatch
+        XCTAssertTrue(history.waitForExistence(timeout: 15))
+        history.tap()
+        let main = app.buttons["open-history/Codex/thread"].firstMatch
+        let branch = app.buttons["open-history/Codex/branch"].firstMatch
+        let child = app.buttons["open-history/Codex/sub"].firstMatch
+        let related = app.buttons["related-history/Codex/thread"].firstMatch
+        XCTAssertTrue(main.waitForExistence(timeout: 12))
+        XCTAssertTrue(related.waitForExistence(timeout: 8))
+        XCTAssertFalse(branch.exists)
+        XCTAssertFalse(child.exists)
+        XCTAssertFalse(main.frame.intersects(related.frame))
+        main.press(forDuration: 1)
+        let summarize = app.buttons["historySummary"].firstMatch
+        XCTAssertTrue(summarize.waitForExistence(timeout: 8))
+        summarize.tap()
+        XCTAssertTrue(app.staticTexts["summaryTitle"].firstMatch.waitForExistence(timeout: 15))
+        app.buttons["closeSummary"].firstMatch.tap()
+        let title = NSPredicate(format: "label CONTAINS %@", "iPad 分屏")
+        XCTAssertTrue(app.buttons.matching(identifier: "open-history/Codex/thread").matching(title)
+            .firstMatch.waitForExistence(timeout: 10))
+        capture("History")
+        related.tap()
+        XCTAssertTrue(branch.waitForExistence(timeout: 8))
+        XCTAssertTrue(child.waitForExistence(timeout: 8))
+        capture("RelatedSessions")
+        child.tap()
+        XCTAssertTrue(app.buttons["conversationSummary"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["remoteSend"].exists)
+    }
+
+    @MainActor
     func testRemoteChatApproval() {
         let app = XCUIApplication()
         app.launchArguments.append("-test-remote-chat")
@@ -95,7 +131,19 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(copySummary.label, "已复制")
         app.buttons["closeSummary"].firstMatch.tap()
         let model = app.buttons["modelSettings"].firstMatch
+        let send = app.buttons["remoteSend"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        XCTAssertFalse(model.exists)
+        XCTAssertEqual(input.frame.midY, send.frame.midY, accuracy: 3)
+        input.tap()
         XCTAssertTrue(model.waitForExistence(timeout: 12))
+        input.typeText("保留草稿")
+        XCTAssertLessThanOrEqual(input.frame.maxY, send.frame.minY + 1)
+        XCTAssertEqual(model.frame.midY, send.frame.midY, accuracy: 3)
+        XCTAssertEqual(model.frame.width, 48, accuracy: 1)
+        XCTAssertLessThanOrEqual(model.frame.maxX, send.frame.minX)
+        XCTAssertTrue((model.value as? String)?.contains("18%") == true)
+        if row.isHittable { XCTAssertTrue(row.label.contains("iPad 分屏")) }
         capture("ModelBar")
         model.tap()
         let picker = app.buttons["modelPicker"].firstMatch
@@ -127,8 +175,8 @@ final class WorkspaceTests: XCTestCase {
             .matching(deep).firstMatch.waitForExistence(timeout: 10))
         capture("HighReasoning")
         app.buttons["closeTools"].firstMatch.tap()
-        let applied = NSPredicate(format: "label CONTAINS 'fast' AND label CONTAINS 'high'")
-        let changed = app.buttons.matching(applied).firstMatch
+        let applied = NSPredicate(format: "label CONTAINS '快速模型' AND label CONTAINS '深入' AND value CONTAINS '62%'")
+        let changed = app.buttons.matching(identifier: "modelSettings").matching(applied).firstMatch
         XCTAssertTrue(changed.waitForExistence(timeout: 10))
     }
 

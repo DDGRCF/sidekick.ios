@@ -95,6 +95,14 @@ Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，�
 
 ConversationSummary 和 SummaryInput 定义缓存记录与输入裁剪规则。SummaryStore 按会话合并请求、管理取消和缓存，LocalSummaryEngine 只接收裁剪后的文字。ConversationSummaryView 负责显示流式进度、刷新与模型设置。新增入口复用相同会话键和 SummaryStore，禁止另起标题请求。SummaryContract 使用可控的生成函数验证竞态，模拟器会话样例固定走本机摘录，系统模型输出需要在启用 Apple 智能的真机验证。
 
+RemoteWorkspace 在打开时持有设备的 SummaryStore。没有设备库的调试会话使用当前窗口共用的内存实例。实时会话收到对话 ID 后同步更新列表。保存标题或读取概要前先确认对话 ID，防止把前一个对话的结果写入当前会话。
+
+## 会话列表
+
+RemoteEntry 保存用于搜索的原始预览和用于展示的短文本。HistoryGroup 在过滤归档范围之后，按工具和对话 ID 索引已加载的会话。分组时迭代查找父节点并缓存根节点，保留首个出现的组顺序，遇到缺失父节点、置顶项或循环引用时停止。搜索结果保持平铺。HistoryConnections 合并聊天页按工具加载的历史和列表已有的记录，支持先收到上级、后收到当前记录的分页顺序。
+
+Features/Remote/Components/SessionEntryRow 负责进行中、历史及关联列表的公共展示。列表只读取已缓存的标题和关系元数据。用户打开概要时才按需加载对应正文，展开关联项本身不会触发推理。
+
 ## 模型档位
 
 SessionOptions 负责模型过滤、匹配顺序和当前模型的档位。ReasoningScale 负责顺序、落点、颜色位置和读屏值。ReasoningControl 处理手势与档位按钮，ReasoningTrack 绘制轨道和滑块。拖动预览留在视图内，ChatTools 调用 RemoteChat.changeConfiguration 核对会话和目标值。缺少上下文占用时在 700、1500、1500 毫秒间隔后最多补读三次，断开或再次切换即取消。测试同时检查模型专属档位、切换后的回退、点击标签和拖动后工作站回传的值。

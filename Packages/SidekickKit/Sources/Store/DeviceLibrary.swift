@@ -7,6 +7,7 @@ struct SavedThread: Identifiable, Codable, Hashable {
     let station: String
     let savedAt: Date
     let count: Int
+    let tool: String?
 }
 
 /// A separate directory per device registration. Only a user action stores message contents.
@@ -91,11 +92,31 @@ struct SavedThread: Identifiable, Codable, Hashable {
         }
     }
 
-    func save(_ messages: [ChatMessage], id: String, title: String, station: String) throws {
-        let summary = SavedThread(id: id, title: title, station: station, savedAt: Date(), count: messages.count)
+    private func transaction(_ action: () throws -> Void) throws {
+        _ = try run("BEGIN IMMEDIATE")
+        do {
+            try action()
+            _ = try run("COMMIT")
+        } catch {
+            _ = try? run("ROLLBACK")
+            throw error
+        }
+    }
+
+    func save(_ messages: [ChatMessage], id: String, title: String, station: String, tool: String? = nil) throws {
+        let copy = SavedThread(id: id, title: title, station: station, savedAt: Date(), count: messages.count, tool: tool)
         let encoder = JSONEncoder()
-        _ = try run("INSERT OR REPLACE INTO copies VALUES (?, ?, ?)",
-                    [Data(id.utf8), encoder.encode(summary), encoder.encode(messages)])
+        let values = [Data(id.utf8), try encoder.encode(copy), try encoder.encode(messages)]
+        let key = "copy/" + id
+        let previous = try summary(key)
+        let compatible = previous.map { record in messages.contains { $0.id == record.anchor } } ?? false
+        try transaction {
+            _ = try run("INSERT OR REPLACE INTO copies VALUES (?, ?, ?)", values)
+            if !compatible { _ = try run("DELETE FROM summaries WHERE id = ?", [Data(key.utf8)]) }
+        }
+        // An older snapshot can still be generating while this one is being saved.
+        if compatible { summaries.cancel(key) }
+        else { summaries.forget(key) }
     }
 
     func list() throws -> [SavedThread] {
@@ -132,9 +153,11 @@ struct SavedThread: Identifiable, Codable, Hashable {
 
     func delete(_ id: String) throws {
         let key = "copy/" + id
+        try transaction {
+            _ = try run("DELETE FROM summaries WHERE id = ?", [Data(key.utf8)])
+            _ = try run("DELETE FROM copies WHERE id = ?", [Data(id.utf8)])
+        }
         summaries.forget(key)
-        _ = try run("DELETE FROM summaries WHERE id = ?", [Data(key.utf8)])
-        _ = try run("DELETE FROM copies WHERE id = ?", [Data(id.utf8)])
     }
 
     func close() {

@@ -11,7 +11,7 @@ struct ChatTools: View {
     @State private var context = true
     @State private var loading = false
     @State private var mode = 0
-    @State private var proposedLevel: String?
+    @State private var proposedLevel: (model: String, value: String)?
     @State private var choosingModel = false
     @State private var modelSearch = ""
 
@@ -22,7 +22,7 @@ struct ChatTools: View {
                 if panel != .config && (loading || chat.busy) { ProgressView() }
                 switch panel {
                 case .transfers: transfers
-                case .related: RelatedSessions(chat: chat, space: space)
+                case .related: RelatedSessions(chat: chat, space: space).id(chat.conversation)
                 case .commands: commands
                 case .files: files
                 case .context: changes
@@ -193,7 +193,7 @@ struct ChatTools: View {
 
     private func update(_ field: String, _ value: Any) {
         guard chat.canWrite, !chat.busy, !loading, !configurationLocked else { return }
-        if field == "thinking_level" { proposedLevel = value as? String }
+        if field == "thinking_level", let level = value as? String { proposedLevel = (chat.options.modelID, level) }
         chat.perform {
             defer { proposedLevel = nil }
             try await chat.changeConfiguration(field, to: value)
@@ -216,28 +216,29 @@ struct ChatTools: View {
 
     @ViewBuilder private var settings: some View {
         let config = chat.config
-        let options = SessionOptions(config: config)
+        let options = chat.options
         let models = options.models
         let disabled = chat.busy || loading || configurationLocked || !chat.canWrite
         if configurationLocked {
             Text("当前工具需要等回复结束后才能调整设置。").font(.footnote).foregroundStyle(.secondary)
         }
-        let current = models.first(where: options.selected) ?? [:]
-        let title = current.string("name").isEmpty ? config.string("model") : current.string("name")
+        let current = options.currentModel
         Section {
             Button {
                 modelSearch = ""
                 choosingModel.toggle()
             } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "cpu").font(.title3).foregroundStyle(SidekickStyle.accent)
-                        .frame(width: 36, height: 36)
-                        .background(SidekickStyle.accent.opacity(0.12), in: .rect(cornerRadius: 10))
+                    AgentIcon(tool: chat.entry.tool, size: 28)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: current.string("provider").isEmpty ? chat.entry.tool : current.string("provider"))
                             .font(.caption).foregroundStyle(.secondary)
-                        Text(verbatim: title.isEmpty ? "选择模型" : title)
-                            .font(.headline).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: options.modelTitle)
+                            .font(.headline).fixedSize(horizontal: false, vertical: true)
+                        if !options.modelID.isEmpty && options.modelID != options.modelTitle {
+                            Text(verbatim: options.modelID).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 4)
                     if !models.isEmpty {
@@ -250,11 +251,12 @@ struct ChatTools: View {
         }
         if !options.levels.isEmpty || !config.string("thinking_level").isEmpty {
             Section {
+                let proposed = proposedLevel.flatMap { $0.model == options.modelID ? $0.value : nil }
                 ReasoningControl(scale: ReasoningScale(levels: options.levels),
-                                 selected: proposedLevel ?? config.string("thinking_level"), locked: disabled) {
+                                 selected: proposed ?? config.string("thinking_level"), locked: disabled) {
                     update("thinking_level", $0)
                 }
-                .id(config.string("model"))
+                .id(options.modelID)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -268,7 +270,7 @@ struct ChatTools: View {
                 }
             }.disabled(disabled)
         }
-        if !config.string("model").isEmpty {
+        if !options.modelID.isEmpty {
             AgentPreferences(chat: chat).disabled(loading || !chat.canWrite)
         }
     }
@@ -303,7 +305,7 @@ struct ChatTools: View {
                         .filter { !$0.isEmpty }.joined(separator: " · ")
                     if !details.isEmpty {
                         Text(verbatim: details).font(.caption).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }.accessibilityIdentifier("model-" + id).disabled(disabled)
@@ -317,7 +319,9 @@ struct ChatTools: View {
     @ViewBuilder private var handover: some View {
         Picker("接收工具", selection: $target) {
             Text("请选择").tag("")
-            ForEach(space.tools.filter { $0 != chat.entry.tool }, id: \.self) { Text($0).tag($0) }
+            ForEach(space.tools.filter { $0 != chat.entry.tool }, id: \.self) { name in
+                Label { Text(verbatim: name) } icon: { AgentIcon(tool: name) }.tag(name)
+            }
         }
         TextField("交接说明", text: $text, axis: .vertical)
         Toggle("包含会话上下文", isOn: $context)

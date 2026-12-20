@@ -57,6 +57,15 @@ struct ChatContract {
         precondition(catalog.matchingModels(" FAST ").map { $0.string("id") } == ["fast", "fast-2", "pro", "current"])
         precondition(catalog.matchingModels("").first?.string("id") == "current")
         precondition(catalog.matchingModels("missing").isEmpty && !catalog.selected(catalog.models[4]))
+        precondition(catalog.modelTitle == "X-Fast" && catalog.modelID == "current")
+        let flagged: Fields = ["id": "opaque", "name": " Gemini Pro ", "current": true, "thinking_levels": ["low", "high"]]
+        let indirect = SessionOptions(config: ["available_models": [flagged, ["id": "fallback"]]])
+        precondition(indirect.modelTitle == "Gemini Pro" && indirect.modelID == "opaque")
+        precondition(indirect.selected(flagged) && indirect.levels == ["low", "high"])
+        let ambiguous = SessionOptions(config: ["available_models": [flagged, ["id": "second", "current": true] as Fields]])
+        precondition(ambiguous.modelID.isEmpty && ambiguous.modelTitle == "选择模型" && !ambiguous.selected(flagged))
+        let explicit = SessionOptions(config: ["model": "native", "available_models": [flagged]])
+        precondition(explicit.modelTitle == "native" && !explicit.selected(flagged))
         let mixed: Fields = ["windows": [
             ["label": "Gemini 5h", "used_percent": 88, "resets_at_unix_sec": "111"] as Fields,
             ["label": "Claude/GPT 5h", "used_percent": 25, "resets_at_unix_sec": "222"],
@@ -64,6 +73,10 @@ struct ChatContract {
         precondition(QuotaWindow.current(mixed, model: "gemini-pro").map(\.used) == [88])
         precondition(QuotaWindow.current(mixed, model: "GPT-5").map(\.used) == [25, 40])
         precondition(QuotaWindow.current(mixed, model: "claude").last?.reset?.timeIntervalSince1970 == 333)
+        precondition(QuotaWindow.current(mixed, model: indirect.modelID, name: indirect.modelTitle).map(\.used) == [88])
+        precondition(QuotaWindow.current(mixed, model: "unknown").isEmpty)
+        let reordered: Fields = ["windows": Array(mixed.rows("windows").reversed())]
+        precondition(QuotaWindow.windows(reordered).map(\.used) == [88, 40, 25])
         let windows = QuotaWindow.windows(["windows": [["label":"5h", "resets_at_unix_sec":"1200"] as Fields,
             ["used_percent":-1], ["used_percent": 110], ["used_percent":100, "window_minutes":"60"] as Fields]])
         precondition(windows.count == 2 && windows[0].used == 0 && windows[0].reset?.timeIntervalSince1970 == 1200)

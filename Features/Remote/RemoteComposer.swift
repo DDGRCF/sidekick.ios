@@ -74,8 +74,8 @@ struct ChatMenu: View {
             if let library = space.account.library, !chat.timeline.messages.isEmpty {
                 Button("保存离线副本", systemImage: "tray.and.arrow.down") {
                     do {
-                        try library.save(chat.timeline.messages, id: space.storageKey(chat.entry),
-                                         title: chat.entry.label, station: space.station.name)
+                        try library.save(chat.timeline.messages, id: space.storageKey(chat.entry, forCopy: true),
+                                         title: space.displayTitle(chat.entry), station: space.station.name, tool: chat.entry.tool)
                         confirmation = "已在本机保存 \(chat.timeline.messages.count) 条消息，不含附件文件。可在工作站页查看。"
                     } catch { confirmation = error.localizedDescription }
                 }
@@ -120,7 +120,7 @@ struct ChatMenu: View {
 
 struct RemoteComposer: View {
     @Bindable var chat: RemoteChat
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let space: RemoteWorkspace
     let editing: FocusState<Bool>.Binding
     let jump: (String) -> Void
@@ -255,55 +255,78 @@ struct RemoteComposer: View {
     }
 
     private var modelButton: some View {
-        let options = SessionOptions(config: chat.config)
-        let window = QuotaWindow.current(space.quota(for: chat), model: chat.config.string("model"))
+        let options = chat.options
+        let window = QuotaWindow.current(space.quota(for: chat), model: options.modelID, name: options.modelTitle)
             .max { $0.used < $1.used }
         let level = chat.config.string("thinking_level")
-        return Button { chat.panel = .config } label: {
-            HStack(spacing: 6) {
-                Text(verbatim: chat.config.string("model")).fontWeight(.medium).truncationMode(.middle)
-                if !level.isEmpty {
-                    Text(verbatim: ReasoningScale.label(level))
-                        .foregroundStyle(ReasoningPalette(scheme: scheme, scale: ReasoningScale(levels: options.levels),
-                                                          level: level).accent)
+        let usage = [options.contextPercent.map { "上下文已用 \($0)%" },
+                     window.map { "\($0.label) 剩余 \(100 - $0.used)%" }].compactMap { $0 }.joined(separator: "，")
+        let elevated = (2...4).contains(chat.config.number("runtime_mode"))
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            chat.panel = .config
+        } label: {
+            ZStack {
+                if let percent = options.contextPercent {
+                    let tint: Color = percent >= 85 ? .red : percent >= 60 ? .orange : SidekickStyle.accent
+                    Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 2).padding(2)
+                    if percent > 0 {
+                        Circle().trim(from: 0, to: CGFloat(percent) / 100)
+                            .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90)).padding(2)
+                    }
                 }
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer(minLength: 4)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        if let percent = options.contextPercent { Text("上下文 \(percent)%") }
-                        if let window { Text("\(window.label) 余 \(100 - window.used)%") }
-                    }.fixedSize()
-                    if let window { Text("\(window.label) 余 \(100 - window.used)%").fixedSize() }
-                    EmptyView()
-                }.foregroundStyle(.secondary).font(.caption).monospacedDigit()
-            }.font(.subheadline).lineLimit(1)
-                .frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel(chat.config.string("model") + " " + level)
-            .accessibilityIdentifier("modelSettings")
+                AgentIcon(tool: chat.entry.tool, size: 20)
+            }
+            .frame(width: 36, height: 36)
+            .overlay(alignment: .bottomTrailing) {
+                if elevated {
+                    Circle().fill(.purple).frame(width: 7, height: 7)
+                        .padding(2).background(SidekickStyle.surface, in: Circle())
+                }
+            }
+        }
+        .buttonStyle(ComposerModelButtonStyle())
+        .accessibilityLabel(Text(verbatim: "模型与思考设置 · " + options.modelTitle +
+                                 (level.isEmpty ? "" : " · " + ReasoningScale.label(level))))
+        .accessibilityValue(Text(verbatim: [chat.entry.tool, usage, elevated ? "非默认权限" : ""].filter { !$0.isEmpty }.joined(separator: "，")))
+        .accessibilityIdentifier("modelSettings")
     }
 
     private var input: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextField(chat.entry.terminal ? "输入终端指令" : "发消息，或用 @ 引用文件", text: $chat.draft, axis: .vertical)
-                .textInputAutocapitalization(chat.entry.terminal ? .never : .sentences)
-                .focused(editing).lineLimit(1...6).autocorrectionDisabled()
-                .accessibilityIdentifier("remoteDraft")
-                .padding(.horizontal, 12).padding(.top, 12)
+        let expanded = editing.wrappedValue || !chat.draft.isEmpty || chat.quote != nil ||
+            selection != nil || chat.progress?.uploading == true
+        return VStack(alignment: .leading, spacing: 0) {
+            // Keep the same field mounted while the controls move, preserving focus and IME composition.
             HStack(spacing: 4) {
-                attachmentMenu
-                if !chat.entry.terminal && !chat.config.string("model").isEmpty {
-                    modelButton
-                } else {
-                    Text(chat.entry.terminal ? "终端" : chat.entry.tool).font(.footnote).foregroundStyle(.secondary)
-                    Spacer()
+                if !expanded { attachmentMenu }
+                TextField(chat.entry.terminal ? "输入终端指令" : "发消息，或用 @ 引用文件", text: $chat.draft, axis: .vertical)
+                    .textInputAutocapitalization(chat.entry.terminal ? .never : .sentences)
+                    .focused(editing).lineLimit(1...(expanded ? 6 : 1)).autocorrectionDisabled()
+                    .accessibilityIdentifier("remoteDraft")
+                    .padding(.horizontal, expanded ? 12 : 0)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { editing.wrappedValue = true }
+                if !expanded { sendButton }
+            }
+            if expanded {
+                HStack(spacing: 0) {
+                    attachmentMenu
+                    if chat.entry.terminal {
+                        Text("终端").font(.footnote).foregroundStyle(.secondary)
+                    } else if !chat.config.isEmpty {
+                        modelButton
+                    }
+                    Spacer(minLength: 0)
+                    sendButton
                 }
-                sendButton
+                .transition(.opacity)
             }
         }
         .padding(8)
         .modifier(ComposerSurface(focused: editing.wrappedValue))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: expanded)
     }
 
     private var attachmentMenu: some View {
@@ -347,5 +370,18 @@ struct RemoteComposer: View {
                 }
             }
         }.scrollIndicators(.hidden)
+    }
+}
+
+private struct ComposerModelButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .frame(width: 48, height: 48)
+            .background(.primary.opacity(configuration.isPressed ? 0.07 : 0), in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
     }
 }

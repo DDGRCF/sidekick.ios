@@ -5,18 +5,51 @@ struct RemoteWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var query = ""
-    @State private var selectedSummary: RemoteEntry?
+    @State private var selectedGroup: HistoryGroup?
     @State private var creating = false
     @State private var column: NavigationSplitViewColumn = .sidebar
     @AppStorage("remote.stars") private var stars = DemoSessionIDs()
     @AppStorage("remote.archive") private var archive = DemoSessionIDs()
 
-    private var entries: [RemoteEntry] {
-        let rows = space.scope == 0 ? space.live : space.history
-        return rows.filter {
-            (space.scope == 0 || archive.contains(space.storageKey($0)) == (space.scope == 2)) &&
-            (query.isEmpty || [title($0), $0.title, $0.preview, $0.cwd, $0.tool].contains { $0.localizedCaseInsensitiveContains(query) })
+    private struct Rows {
+        var pinned: [HistoryGroup] = []
+        var others: [HistoryGroup] = []
+        var sources: [HistoryKey: RemoteEntry] = [:]
+        var activities: [HistoryKey: Int] = [:]
+    }
+
+    private var rows: Rows {
+        var result = Rows()
+        let history = space.scope != 0
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var pinned = Set<String>()
+        var matches: [RemoteEntry] = []
+        for item in (history ? space.history : space.live) {
+            let key = space.storageKey(item)
+            if history {
+                guard archive.contains(key) == (space.scope == 2) else { continue }
+                result.sources[item.historyKey] = item
+            }
+            if !term.isEmpty {
+                let fields = [space.displayTitle(item), item.title, item.preview, item.cwd, item.tool, item.conversation]
+                guard fields.contains(where: { $0.localizedCaseInsensitiveContains(term) }) else { continue }
+            }
+            if stars.contains(key) { pinned.insert(item.id) }
+            matches.append(item)
         }
+        let groups: [HistoryGroup]
+        if history {
+            for live in space.live where !live.conversation.isEmpty { result.activities[live.historyKey] = live.activity }
+            let keys = Set(matches.filter { pinned.contains($0.id) }.map(\.historyKey))
+            groups = HistoryGroup.group(matches, pinned: keys, searching: !term.isEmpty)
+        } else {
+            groups = matches.map { HistoryGroup(main: $0) }
+        }
+        for group in groups {
+            if pinned.contains(group.id) { result.pinned.append(group) }
+            else { result.others.append(group) }
+        }
+        return result
     }
 
     var body: some View {
@@ -36,6 +69,7 @@ struct RemoteWorkspaceView: View {
                             }.frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("sessionScope-\(index)")
                         .accessibilityAddTraits(space.scope == index ? .isSelected : [])
                     }
                     Spacer(minLength: 0)
@@ -47,13 +81,12 @@ struct RemoteWorkspaceView: View {
                         Button("重新连接") { Task { await space.reconnect() } }.disabled(space.busy)
                     }
                 }
-                let matches = entries
-                let pinned = matches.filter { stars.contains(space.storageKey($0)) }
-                if !pinned.isEmpty {
-                    Section("置顶") { ForEach(pinned) { row($0) } }
+                let results = rows
+                if !results.pinned.isEmpty {
+                    Section("置顶") { ForEach(results.pinned) { row($0, in: results) } }
                 }
-                ForEach(matches.filter { !stars.contains(space.storageKey($0)) }) { row($0) }
-                if matches.isEmpty && space.error == nil {
+                ForEach(results.others) { row($0, in: results) }
+                if results.pinned.isEmpty && results.others.isEmpty && space.error == nil {
                     Text(query.isEmpty ? "暂无会话" : "没有匹配的会话").foregroundStyle(.secondary)
                 }
                 if space.scope != 0 && !space.page.isEmpty {
@@ -77,14 +110,7 @@ struct RemoteWorkspaceView: View {
                         .disabled(space.link == nil)
                 }
             }
-            .sheet(item: $selectedSummary) { entry in
-                if let store = space.account.library?.summaries {
-                    ConversationSummaryView(store: store, key: space.summaryKey(entry),
-                                            loaded: { space.loadedMessages(entry) }) {
-                        try await space.summaryMessages(entry)
-                    }
-                }
-            }
+            .sheet(item: $selectedGroup) { group in relatedSheet(group) }
             .sheet(isPresented: $creating) { NewSession(space: space) }
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 410)
         } detail: {
@@ -108,60 +134,95 @@ struct RemoteWorkspaceView: View {
         .overlay { if phase != .active { SidekickStyle.paper.ignoresSafeArea() } }
     }
 
-    private func title(_ item: RemoteEntry) -> String {
-        space.account.library?.summaries.titles[space.summaryKey(item)] ?? item.label
+    private func relatedSheet(_ group: HistoryGroup) -> some View {
+        let results = rows
+        return NavigationStack {
+            List {
+                ForEach([2, 1], id: \.self) { kind in
+                    let children = group.related.filter { $0.relation == kind }
+                    if !children.isEmpty {
+                        Section(kind == 2 ? "分支" : "子任务 · 只读") {
+                            ForEach(children) { entry in
+                                row(HistoryGroup(main: entry), in: results, parent: group.main.historyKey)
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.plain).scrollContentBackground(.hidden).background(SidekickStyle.sidebar)
+            .navigationTitle(space.displayTitle(group.main)).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("完成") { selectedGroup = nil } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 
-    private func row(_ item: RemoteEntry) -> some View {
+    private func open(_ item: RemoteEntry) {
+        selectedGroup = nil
+        space.select(item)
+        column = .detail
+    }
+
+    private func row(_ group: HistoryGroup, in results: Rows, parent: HistoryKey? = nil) -> some View {
+        let item = group.main
+        let source = item.sourceKey.flatMap { key -> String? in
+            guard key != parent else { return nil }
+            return results.sources[key].map { space.displayTitle($0) } ?? String(key.conversation.prefix(12))
+        }
+        let activity = item.sessionID.isEmpty ? results.activities[item.historyKey] ?? item.activity : item.activity
+        return WorkspaceEntry(space: space, item: item, source: source, activity: activity,
+                              relatedCount: group.related.count, stars: $stars, archive: $archive,
+                              open: { open(item) }, openRelated: { selectedGroup = group },
+                              moved: { selectedGroup = nil })
+    }
+}
+
+private struct WorkspaceEntry: View {
+    let space: RemoteWorkspace
+    let item: RemoteEntry
+    let source: String?
+    let activity: Int
+    let relatedCount: Int
+    @Binding var stars: DemoSessionIDs
+    @Binding var archive: DemoSessionIDs
+    let open: () -> Void
+    let openRelated: () -> Void
+    let moved: () -> Void
+    @State private var summary = false
+
+    var body: some View {
         let key = space.storageKey(item)
         let pinned = stars.contains(key)
         let archived = archive.contains(key)
-        let active = space.chat?.entry.id == item.id
-        return Button {
-            space.select(item)
-            column = .detail
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                SessionIcon(symbol: item.terminal ? "terminal" : "text.bubble", highlighted: active)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: title(item)).font(.body.weight(.semibold)).lineLimit(2)
-                    if !item.preview.isEmpty {
-                        Text(item.preview).font(.subheadline).lineSpacing(3).lineLimit(2).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 6) {
-                        if item.activity == 2 { ProgressView().controlSize(.mini) }
-                        if [3, 4].contains(item.activity) {
-                            Circle().fill(.orange).frame(width: 6, height: 6)
-                            Text("待确认")
-                        }
-                        if item.relation != 0 { Text(item.relation == 1 ? "子任务" : "分支") }
-                        Text(verbatim: item.tool)
-                        Text(verbatim: (item.cwd as NSString).lastPathComponent).truncationMode(.middle)
-                    }.lineLimit(1).font(.caption.monospaced()).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .background(active ? SidekickStyle.surface : Color.clear, in: .rect(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(active ? SidekickStyle.rule : .clear) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).disabled(space.link == nil)
-        .accessibilityIdentifier("open-" + item.id)
-        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+        let id = space.conversationID(item)
+        let quickSummary = !item.sessionID.isEmpty && !item.terminal && !id.isEmpty
+        return SessionEntryRow(entry: item, title: space.displayTitle(item), source: source,
+                               activity: space.activity(item, fallback: activity),
+                               selected: space.chat?.entry.id == item.id, relatedCount: relatedCount,
+                               openRelated: openRelated, openSummary: quickSummary ? { summary = true } : nil,
+                               open: open)
+        .disabled(space.link == nil)
+        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .listRowSeparatorTint(SidekickStyle.rule)
         .contextMenu {
-            Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") { stars.toggle(key) }
-            if space.scope != 0 && !item.terminal && space.account.library != nil {
-                Button("对话概要", systemImage: "text.alignleft") { selectedSummary = item }
+            Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") { stars.toggle(key); moved() }
+            if item.sessionID.isEmpty {
+                Button("对话概要", systemImage: "text.alignleft") { summary = true }
+                    .accessibilityIdentifier("historySummary")
+                Button(archived ? "恢复" : "归档", systemImage: "archivebox") { archive.toggle(key); moved() }
             }
-            if space.scope != 0 {
-                Button(archived ? "恢复" : "归档", systemImage: "archivebox") { archive.toggle(key) }
+            if !id.isEmpty {
+                Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = id }
             }
-            if !item.conversation.isEmpty {
-                Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.conversation }
+        }
+        .sheet(isPresented: $summary) {
+            let summaryKey = space.summaryKey(item)
+            ConversationSummaryView(store: space.summaries, key: summaryKey, loaded: { space.loadedMessages(item) }) {
+                try await space.summaryMessages(item)
             }
+            .id(summaryKey)
         }
     }
 }
@@ -179,7 +240,9 @@ private struct NewSession: View {
         NavigationStack {
             Form {
                 Picker("工具", selection: $tool) {
-                    ForEach(space.tools, id: \.self) { Text($0).tag($0) }
+                    ForEach(space.tools, id: \.self) { name in
+                        Label { Text(verbatim: name) } icon: { AgentIcon(tool: name) }.tag(name)
+                    }
                 }
                 if space.tools.isEmpty { Text("工作站上未检测到已安装的工具。") }
                 Picker("工作区", selection: $cwd) {

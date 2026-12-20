@@ -46,6 +46,12 @@ struct ConversationView: View {
         hits.indices.contains(position) ? hits[position] : nil
     }
 
+    private var navigationTitle: String {
+        if let remote, let space { return space.displayTitle(remote.entry) }
+        if let offline, let savedStore { return savedStore.title("copy/" + offline.id, fallback: offline.title) }
+        return "本地演示"
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -76,14 +82,15 @@ struct ConversationView: View {
             }
             .defaultScrollAnchor(remote != nil && follow && !searching ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(remote?.entry.label ?? offline?.title ?? "本地演示")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     if let remote, let space, !remote.entry.terminal {
-                        ConversationHeading(store: space.account.library?.summaries ?? temporaryStore,
-                            key: space.summaryKey(remote.entry, conversation: remote.conversation),
-                            original: remote.entry.label, remote: remote, messages: messages)
+                        let key = space.summaryKey(remote.entry, conversation: remote.conversation)
+                        ConversationHeading(store: space.summaries, key: key, original: remote.entry.label,
+                                            remote: remote, messages: messages)
+                            .id(key)
                     } else if let offline, let savedStore {
                         ConversationHeading(store: savedStore, key: "copy/" + offline.id,
                             original: offline.title, remote: nil, messages: messages)
@@ -173,7 +180,10 @@ struct ConversationView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !user {
                 HStack(spacing: 8) {
-                    if message.role == .assistant { TerminalMark(size: 24) }
+                    if message.role == .assistant {
+                        if let tool = remote?.entry.tool ?? offline?.tool { AgentIcon(tool: tool, size: 24) }
+                        else { TerminalMark(size: 24) }
+                    }
                     Text(author(message.role)).font(.subheadline.weight(.semibold))
                     Spacer()
                     if quotable { MessageActions(message: message) { reply(message) } }
@@ -209,7 +219,7 @@ struct ConversationView: View {
     private func author(_ role: ChatMessage.Role) -> String {
         switch role {
         case .user: "我"
-        case .assistant: remote?.entry.tool ?? (offline == nil ? "Sidekick" : "回复")
+        case .assistant: remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Sidekick" : "回复")
         case .system: "系统"
         case .tool: "工具"
         }

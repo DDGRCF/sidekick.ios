@@ -18,7 +18,7 @@ struct AgentPreferences: View {
                 Button("将当前选择设为默认") {
                     chat.perform {
                         let value = try await chat.link.call("set_agent_default", [
-                            "tool": chat.entry.tool, "model": chat.config.string("model"),
+                            "tool": chat.entry.tool, "model": chat.options.modelID,
                             "thinking_level": chat.config.string("thinking_level")
                         ], "agent_default_resp")
                         self.saved = value.object("default")
