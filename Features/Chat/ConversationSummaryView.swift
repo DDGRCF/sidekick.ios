@@ -90,7 +90,13 @@ struct ConversationSummaryView: View {
     @State private var refreshID = 0
     @State private var handledID = -1
     @State private var mode: SummaryStore.Mode = .full
-    @State private var copied = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var copiedAt: Int?
+    private var copied: Bool { copiedAt != nil }
+
+    private func checkClipboard() {
+        if let copiedAt, copiedAt != UIPasteboard.general.changeCount { self.copiedAt = nil }
+    }
 
     var body: some View {
         NavigationStack {
@@ -142,14 +148,9 @@ struct ConversationSummaryView: View {
                     if let record = store.records[key] {
                         Button(copied ? "已复制" : "复制概要", systemImage: copied ? "checkmark" : "doc.on.doc") {
                             UIPasteboard.general.string = record.markdown
-                            copied = true
+                            copiedAt = UIPasteboard.general.changeCount
                         }
                         .accessibilityIdentifier("copySummary")
-                        .task(id: copied) {
-                            guard copied else { return }
-                            do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                            copied = false
-                        }
                     }
                     if store.progress[key] != nil {
                         Button("停止生成", systemImage: "stop.fill") { store.cancel(key) }
@@ -159,6 +160,13 @@ struct ConversationSummaryView: View {
                     }
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+                checkClipboard()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { checkClipboard() }
+            }
+            .onChange(of: store.records[key]?.updated) { _, _ in copiedAt = nil }
             .task(id: refreshID) {
                 guard handledID != refreshID else { return }
                 handledID = refreshID
@@ -182,7 +190,7 @@ struct ConversationSummaryView: View {
     private func refresh(_ requested: SummaryStore.Mode) {
         mode = requested
         refreshID += 1
-        copied = false
+        copiedAt = nil
     }
 
     @ViewBuilder private func updates(_ report: ConversationSummary) -> some View {

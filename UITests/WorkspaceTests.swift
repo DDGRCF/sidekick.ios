@@ -130,6 +130,22 @@ final class WorkspaceTests: XCTestCase {
         copySummary.tap()
         XCTAssertEqual(copySummary.label, "已复制")
         app.buttons["closeSummary"].firstMatch.tap()
+        if row.isHittable { XCTAssertTrue(row.label.contains("iPad 分屏")) }
+    }
+
+    @MainActor
+    func testModelAndReasoning() {
+        let app = XCUIApplication()
+        app.launchArguments.append("-test-remote-chat")
+        app.launch()
+        let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        let deny = app.buttons["approval-deny"].firstMatch
+        XCTAssertTrue(deny.waitForExistence(timeout: 12))
+        deny.tap()
+        XCTAssertTrue(deny.waitForNonExistence(timeout: 15))
+        let input = app.descendants(matching: .any)["remoteDraft"].firstMatch
         let model = app.buttons["modelSettings"].firstMatch
         let send = app.buttons["remoteSend"].firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 10))
@@ -143,7 +159,6 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(model.frame.width, 48, accuracy: 1)
         XCTAssertLessThanOrEqual(model.frame.maxX, send.frame.minX)
         XCTAssertTrue((model.value as? String)?.contains("18%") == true)
-        if row.isHittable { XCTAssertTrue(row.label.contains("iPad 分屏")) }
         capture("ModelBar")
         model.tap()
         let picker = app.buttons["modelPicker"].firstMatch
@@ -174,10 +189,13 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "reasoningSlider")
             .matching(deep).firstMatch.waitForExistence(timeout: 10))
         capture("HighReasoning")
-        app.buttons["closeTools"].firstMatch.tap()
-        let applied = NSPredicate(format: "label CONTAINS '快速模型' AND label CONTAINS '深入' AND value CONTAINS '62%'")
-        let changed = app.buttons.matching(identifier: "modelSettings").matching(applied).firstMatch
-        XCTAssertTrue(changed.waitForExistence(timeout: 10))
+        let close = app.buttons["closeTools"].firstMatch
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(model.waitForExistence(timeout: 12))
+        let label = model.label
+        XCTAssertTrue(label.contains("快速模型") && label.contains("深入"), label)
+        XCTAssertTrue((model.value as? String)?.contains("62%") == true)
     }
 
     @MainActor
