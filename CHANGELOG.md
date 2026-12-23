@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- 移除 Neovim 上下文、诊断及会话打开按钮，保留文件引用和 Git 差异。
 - iOS 锁屏实时活动和演示工作区同步显示 Docklet。
 - iPhone 和 iPad 采用 Docklet 显示名称及浅底靛蓝图标，保留现有应用标识。
 - iPhone 和 iPad 终端标签增加后台输出提示、快捷键菜单和断开其他标签的确认操作。

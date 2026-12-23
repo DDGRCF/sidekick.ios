@@ -179,27 +179,6 @@ struct ChatTools: View {
                 CodeSnippet(filename: "git diff", code: result.string("git_diff"), query: "")
             }
         }
-        if result.flag("nvim_connected") {
-            Section("Neovim") {
-                Text(result.string("nvim_file")).font(.footnote.monospaced())
-                let issues = result.rows("diagnostics")
-                ForEach(issues.indices, id: \.self) { i in
-                    let issue = issues[i]
-                    Text("\(issue.string("file")) · \(issue.number("line"))\n\(issue.string("message"))")
-                        .font(.footnote).textSelection(.enabled)
-                }
-                Button("在 Neovim 打开此会话") {
-                    chat.perform {
-                        var fields = chat.fields
-                        fields["conversation_id"] = chat.conversation
-                        fields["stop_remote_rpc"] = false
-                        let reply = try await chat.link.call("open_in_nvim", fields, "open_in_nvim_resp")
-                        guard reply.flag("opened") else { throw LinkError.rejected(reply.string("message")) }
-                        dismiss()
-                    }
-                }
-            }
-        }
     }
 
     private func update(_ field: String, _ value: Any) {
