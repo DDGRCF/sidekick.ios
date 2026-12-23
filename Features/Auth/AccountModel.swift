@@ -147,7 +147,7 @@ final class AccountModel {
                 do {
                     try await RelayClient(previous.origin.absoluteString).logout(previous.tokens)
                 } catch {
-                    self.error = "本机已退出，中继未确认注销。"
+                    self.error = NSLocalizedString("本机已退出，中继未确认注销。", comment: "")
                 }
             }
         }
@@ -189,7 +189,7 @@ final class AccountModel {
         } catch let failure as RelayFailure {
             error = failure.errorDescription
         } catch {
-            self.error = "无法连接中继，请检查网络、HTTPS 证书或服务地址。"
+            self.error = NSLocalizedString("无法连接中继，请检查网络、HTTPS 证书或服务地址。", comment: "")
         }
     }
 }

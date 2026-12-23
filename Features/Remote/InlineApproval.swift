@@ -14,7 +14,7 @@ struct InlineApproval: View {
     private var id: String { item.string("request_id") }
     private var options: [Fields] { item.rows("approval_options") }
     private var previews: Set<String> { Set(options.map { $0.string("preview") }.filter { !$0.isEmpty }) }
-    private var title: String { item.string("title").isEmpty ? "等待审批" : item.string("title") }
+    private var title: String { item.string("title").isEmpty ? NSLocalizedString("等待审批", comment: "") : item.string("title") }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -70,7 +70,7 @@ struct InlineApproval: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("pendingRequest")
-            .accessibilityValue(collapsed ? "已收起" : "已展开")
+            .accessibilityValue(collapsed ? NSLocalizedString("已收起", comment: "") : NSLocalizedString("已展开", comment: ""))
             if !collapsed {
                 Button("补充反馈", systemImage: showingFeedback || !feedback.isEmpty ? "text.bubble.fill" : "text.bubble") {
                     showingFeedback.toggle()
@@ -93,7 +93,7 @@ struct InlineApproval: View {
                 Label { Text(verbatim: chat.entry.cwd).lineLimit(1).truncationMode(.middle) }
                     icon: { Image(systemName: "folder") }
                     .font(.caption.monospaced()).foregroundStyle(.secondary)
-                    .accessibilityLabel("会话目录 " + chat.entry.cwd)
+                    .accessibilityLabel(NSLocalizedString("会话目录 ", comment: "") + chat.entry.cwd)
             }
             if showingFeedback {
                 TextField("补充反馈（可选）", text: $feedback, axis: .vertical)
@@ -111,7 +111,7 @@ struct InlineApproval: View {
             }
             if item.flag("dismissible") {
                 Button("取消此请求", role: .destructive) {
-                    chat.reply(to: id, response: ["cancel": Fields()], confirmation: "已取消请求")
+                    chat.reply(to: id, response: ["cancel": Fields()], confirmation: NSLocalizedString("已取消请求", comment: ""))
                 }.disabled(chat.busy || !chat.canWrite).frame(minHeight: 44)
             }
         }
@@ -169,7 +169,7 @@ private struct ApprovalCommand: View {
                 .padding(.vertical, 2)
             Button("展开预览", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
                 .accessibilityIdentifier("expandApprovalCommand")
-            Button(copied ? "已复制" : "复制预览", systemImage: copied ? "checkmark" : "doc.on.doc") {
+            Button(copied ? NSLocalizedString("已复制", comment: "") : NSLocalizedString("复制预览", comment: ""), systemImage: copied ? "checkmark" : "doc.on.doc") {
                 UIPasteboard.general.string = value
                 copied = true
             }

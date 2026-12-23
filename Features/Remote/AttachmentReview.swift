@@ -35,7 +35,7 @@ struct AttachmentReview: View {
                                 files.removeAll { $0.id == item.id }
                             }
                             .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44).accessibilityLabel("移除 " + item.name)
+                            .frame(width: 44, height: 44).accessibilityLabel(NSLocalizedString("移除 ", comment: "") + item.name)
                         }.disabled(uploading)
                     }
                     if loading { ProgressView("正在准备预览…") }
@@ -55,7 +55,7 @@ struct AttachmentReview: View {
                             .disabled(progress.committing || progress.cancelled)
                     }
                 }
-                Button("上传并引用（\(files.count)）") { upload() }
+                Button(String(format: NSLocalizedString("上传并引用（%1$@）", comment: ""), "\(files.count)")) { upload() }
                     .disabled(loading || files.isEmpty || chat.busy || !chat.canWrite || uploading)
             }
             .navigationTitle("确认附件")

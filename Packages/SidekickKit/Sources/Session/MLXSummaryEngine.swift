@@ -40,7 +40,7 @@ import MLXLMCommon
                 }
                 installed.insert(model)
             } catch {
-                if !Task.isCancelled { self.error = "下载或校验失败。" + error.localizedDescription }
+                if !Task.isCancelled { self.error = NSLocalizedString("下载或校验失败。", comment: "") + error.localizedDescription }
             }
         }
     }
@@ -56,7 +56,7 @@ import MLXLMCommon
             if selected == model { select(nil) }
             installed.remove(model)
             error = nil
-        } catch { self.error = "删除失败。" + error.localizedDescription }
+        } catch { self.error = NSLocalizedString("删除失败。", comment: "") + error.localizedDescription }
     }
 
     func generate(_ input: SummaryInput, using model: MLXChoice,
@@ -70,7 +70,7 @@ import MLXLMCommon
         generating = true
         defer { generating = false; generation = nil }
         let task = Task {
-            progress("正在加载 " + model.label + "…")
+            progress(NSLocalizedString("正在加载 ", comment: "") + model.label + "…")
             MLX.Memory.cacheLimit = 32 * 1024 * 1024
             let container = try await LLMModelFactory.shared.loadContainer(
                 configuration: ModelConfiguration(directory: MLXFiles.directory(model)))
@@ -82,7 +82,7 @@ import MLXLMCommon
                 """, generateParameters: GenerateParameters(maxTokens: 480, temperature: 0.15, prefillStepSize: 128),
                 additionalContext: ["enable_thinking": false])
             var output = ""
-            progress(model.label + " 正在整理对话…")
+            progress(model.label + NSLocalizedString(" 正在整理对话…", comment: ""))
             for try await chunk in session.streamResponse(to: input.prompt + "\n/no_think") {
                 try Task.checkCancellation()
                 guard UIApplication.shared.applicationState == .active else { throw MLXIssue.inactive }

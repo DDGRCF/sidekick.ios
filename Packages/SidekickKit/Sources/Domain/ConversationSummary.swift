@@ -13,9 +13,9 @@ struct ConversationSummary: Codable, Sendable {
     var engine: String? = nil
 
     var markdown: String {
-        var sections = ["### 主题\n" + title, "### " + (generated ? "已完成进展" : "最近请求") + "\n" + progress]
-        if !status.isEmpty { sections.append("### " + (generated ? "当前状态" : "最近回复") + "\n" + status) }
-        if !files.isEmpty { sections.append("### 提及文件\n" + files.map { "- " + $0 }.joined(separator: "\n")) }
+        var sections = ["### " + NSLocalizedString("主题", comment: "") + "\n" + title, "### " + (generated ? NSLocalizedString("已完成进展", comment: "") : NSLocalizedString("最近请求", comment: "")) + "\n" + progress]
+        if !status.isEmpty { sections.append("### " + (generated ? NSLocalizedString("当前状态", comment: "") : NSLocalizedString("最近回复", comment: "")) + "\n" + status) }
+        if !files.isEmpty { sections.append("### " + NSLocalizedString("提及文件", comment: "") + "\n" + files.map { "- " + $0 }.joined(separator: "\n")) }
         return sections.joined(separator: "\n\n")
     }
 

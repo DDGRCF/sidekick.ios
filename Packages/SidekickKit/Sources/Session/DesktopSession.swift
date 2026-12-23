@@ -25,7 +25,7 @@ import Observation
     private(set) var count = 0
     private(set) var live = false
     private(set) var permissions = 0
-    private(set) var status = "正在连接工作站…"
+    private(set) var status = NSLocalizedString("正在连接工作站…", comment: "")
     private(set) var error: String?
     var inputError: String?
 
@@ -70,7 +70,7 @@ import Observation
         default: return false
         }
         guard peer.permissions & required == required, peer.transmit(command) else {
-            inputError = "输入未送达，请检查电脑授权和连接。"
+            inputError = NSLocalizedString("输入未送达，请检查电脑授权和连接。", comment: "")
             return false
         }
         inputError = nil
@@ -79,7 +79,7 @@ import Observation
 
     private func check() throws {
         guard !stopped, !Task.isCancelled else { throw CancellationError() }
-        if peer.failed { throw LinkError.rejected("视频连接中断，请重新连接。") }
+        if peer.failed { throw LinkError.rejected(NSLocalizedString("视频连接中断，请重新连接。", comment: "")) }
     }
 
     func run() async {
@@ -109,14 +109,14 @@ import Observation
                 try check()
                 let state = reply.string("state")
                 switch state {
-                case "busy": throw LinkError.rejected("工作站正在共享屏幕，请稍后重试。")
+                case "busy": throw LinkError.rejected(NSLocalizedString("工作站正在共享屏幕，请稍后重试。", comment: ""))
                 case "waiting":
-                    status = "请在电脑上确认共享范围"
+                    status = NSLocalizedString("请在电脑上确认共享范围", comment: "")
                     action = "wait"
                 case "offer":
                     let offer = reply.string("offer")
                     guard answer == nil, offer.hasPrefix("v=0"), offer.utf8.count <= 32768 else { throw LinkError.invalid }
-                    status = "正在建立视频直连…"
+                    status = NSLocalizedString("正在建立视频直连…", comment: "")
                     deadline = .now.advanced(by: .seconds(25))
                     peer.negotiate(offer)
                     while peer.answer == nil {
@@ -131,7 +131,7 @@ import Observation
                     guard answer != nil else { throw LinkError.invalid }
                     action = "poll"
                     if state == "live" { count = min(4, max(1, reply.number("source_count"))) }
-                default: throw LinkError.rejected("屏幕共享已结束。")
+                default: throw LinkError.rejected(NSLocalizedString("屏幕共享已结束。", comment: ""))
                 }
                 for candidate in reply["ice"] as? [String] ?? [] {
                     guard answer != nil, received < 32, Self.validICE(candidate) else { throw LinkError.invalid }

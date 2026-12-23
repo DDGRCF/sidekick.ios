@@ -26,7 +26,7 @@ struct AgentPreferences: View {
                 }
             }
         } header: {
-            if saved != nil { Text("工作站 · \(chat.entry.tool) 的新会话") }
+            if saved != nil { Text(String(format: NSLocalizedString("工作站 · %1$@ 的新会话", comment: ""), "\(chat.entry.tool)")) }
         }
         .disabled(chat.busy)
         .task {

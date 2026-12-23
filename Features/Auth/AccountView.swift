@@ -114,7 +114,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func verification(_ secret: String?) -> some View {
-        Text(secret == nil ? "两步验证" : "设置验证器").font(.title.bold())
+        Text(secret == nil ? NSLocalizedString("两步验证", comment: "") : NSLocalizedString("设置验证器", comment: "")).font(.title.bold())
         if let secret {
             Text("在验证器中手动添加以下密钥，再输入生成的动态验证码。")
             Text(secret).font(.body.monospaced()).textSelection(.enabled).privacySensitive()

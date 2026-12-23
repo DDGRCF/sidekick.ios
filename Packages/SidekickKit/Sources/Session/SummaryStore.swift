@@ -32,13 +32,13 @@ final class SummaryStore {
                 records[key] = record
                 titles[key] = record.title
             }
-        } catch { errors[key] = "无法读取本机概要。" }
+        } catch { errors[key] = NSLocalizedString("无法读取本机概要。", comment: "") }
     }
 
     func refresh(_ key: String, messages: [ChatMessage], mode: Mode = .full) async {
         let automatic = mode == .automatic
         guard let end = messages.last else {
-            if !automatic { errors[key] = "暂无可整理的消息。" }
+            if !automatic { errors[key] = NSLocalizedString("暂无可整理的消息。", comment: "") }
             return
         }
         let latest = SummaryInput.sequence(end, index: messages.count - 1)
@@ -50,14 +50,14 @@ final class SummaryStore {
         }
         guard !Task.isCancelled else { return }
         if let prior = records[key], latest < prior.covered {
-            if !automatic { errors[key] = "现有概要已覆盖更新的消息。" }
+            if !automatic { errors[key] = NSLocalizedString("现有概要已覆盖更新的消息。", comment: "") }
             return
         }
         let prior = mode == .full ? nil : records[key]
         if automatic, let prior, latest == prior.covered && end.id == prior.anchor { return }
         let id = UUID()
         errors[key] = nil
-        progress[key] = prior != nil ? "正在更新概要…" : "正在整理对话…"
+        progress[key] = prior != nil ? NSLocalizedString("正在更新概要…", comment: "") : NSLocalizedString("正在整理对话…", comment: "")
         let task = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -77,7 +77,7 @@ final class SummaryStore {
                 try Task.checkCancellation()
                 guard let input = prepared else {
                     if !automatic {
-                        self.errors[key] = prior == nil ? "还没有可用于标题的明确请求。" : "暂无可合并的新内容。"
+                        self.errors[key] = prior == nil ? NSLocalizedString("还没有可用于标题的明确请求。", comment: "") : NSLocalizedString("暂无可合并的新内容。", comment: "")
                     }
                     return
                 }
@@ -88,7 +88,7 @@ final class SummaryStore {
                 try Task.checkCancellation()
                 guard self.runs[key]?.id == id else { return }
                 if !result.generated && self.records[key]?.generated == true {
-                    self.errors[key] = "系统模型暂不可用，已保留上次生成的概要。"
+                    self.errors[key] = NSLocalizedString("系统模型暂不可用，已保留上次生成的概要。", comment: "")
                     return
                 }
                 try self.library?.saveSummary(result, id: key)
@@ -98,7 +98,7 @@ final class SummaryStore {
             } catch let issue as MLXIssue {
                 if self.runs[key]?.id == id { self.errors[key] = issue.localizedDescription }
             } catch {
-                if self.runs[key]?.id == id { self.errors[key] = "更新失败，原有记录已保留。请稍后重试。" }
+                if self.runs[key]?.id == id { self.errors[key] = NSLocalizedString("更新失败，原有记录已保留。请稍后重试。", comment: "") }
             }
         }
         runs[key] = (id, latest, task)

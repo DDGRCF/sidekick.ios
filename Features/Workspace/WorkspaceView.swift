@@ -37,7 +37,7 @@ struct WorkspaceView: View {
                 }
                 let others = matches.filter { !pinned.contains($0.id) }
                 if !others.isEmpty {
-                    Section(query.isEmpty ? (showArchived ? "本地归档" : "本地演示") : "搜索结果") {
+                    Section(query.isEmpty ? (showArchived ? NSLocalizedString("本地归档", comment: "") : NSLocalizedString("本地演示", comment: "")) : NSLocalizedString("搜索结果", comment: "")) {
                         ForEach(others) { session in row(session) }
                     }
                 }
@@ -51,18 +51,18 @@ struct WorkspaceView: View {
                 if matches.isEmpty {
                     if query.isEmpty {
                         ContentUnavailableView {
-                            Label(showArchived ? "暂无归档" : "会话已全部归档", systemImage: "archivebox")
+                            Label(showArchived ? NSLocalizedString("暂无归档", comment: "") : NSLocalizedString("会话已全部归档", comment: ""), systemImage: "archivebox")
                         } description: {
                             Text("长按会话即可归档或恢复，草稿会保留。")
                         } actions: {
-                            Button(showArchived ? "返回会话" : "查看归档", action: switchScope)
+                            Button(showArchived ? NSLocalizedString("返回会话", comment: "") : NSLocalizedString("查看归档", comment: ""), action: switchScope)
                         }
                     } else {
                         ContentUnavailableView.search(text: query)
                     }
                 }
             }
-            .navigationTitle(showArchived ? "已归档" : "Docklet")
+            .navigationTitle(showArchived ? NSLocalizedString("已归档", comment: "") : "Docklet")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("退出演示", systemImage: "xmark") { dismiss() }
@@ -70,12 +70,12 @@ struct WorkspaceView: View {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
                         DockletMark(size: 21)
-                        Text(showArchived ? "已归档" : "Docklet")
+                        Text(showArchived ? NSLocalizedString("已归档", comment: "") : "Docklet")
                             .font(.headline)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(showArchived ? "返回会话" : "查看归档",
+                    Button(showArchived ? NSLocalizedString("返回会话", comment: "") : NSLocalizedString("查看归档", comment: ""),
                            systemImage: showArchived ? "bubble.left.and.bubble.right" : "archivebox",
                            action: switchScope)
                         .accessibilityIdentifier("archiveScope")
@@ -86,7 +86,7 @@ struct WorkspaceView: View {
                     self.selection = nil
                 }
             }
-            .searchable(text: $query, prompt: "搜索会话或代码")
+            .searchable(text: $query, prompt: NSLocalizedString("搜索会话或代码", comment: ""))
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
         } detail: {
             if let session = detail {
@@ -144,7 +144,7 @@ struct WorkspaceView: View {
 
     private func archiveButton(_ session: DemoSession) -> some View {
         let active = archived.contains(session.id)
-        return Button(active ? "移出归档" : "归档会话", systemImage: active ? "tray.and.arrow.up" : "archivebox") {
+        return Button(active ? NSLocalizedString("移出归档", comment: "") : NSLocalizedString("归档会话", comment: ""), systemImage: active ? "tray.and.arrow.up" : "archivebox") {
             archived.toggle(session.id)
             if selection == session.id { selection = nil }
         }
@@ -159,7 +159,7 @@ struct WorkspaceView: View {
 
     private func pinButton(_ session: DemoSession) -> some View {
         let active = pinned.contains(session.id)
-        return Button(active ? "取消置顶" : "置顶此会话", systemImage: active ? "pin.fill" : "pin") {
+        return Button(active ? NSLocalizedString("取消置顶", comment: "") : NSLocalizedString("置顶此会话", comment: ""), systemImage: active ? "pin.fill" : "pin") {
             pinned.toggle(session.id)
         }
         .accessibilityIdentifier("pin-" + session.id)

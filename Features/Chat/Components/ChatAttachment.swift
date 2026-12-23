@@ -58,7 +58,7 @@ struct ChatAttachment: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(chat == nil ? "离线副本不包含附件" : "打开原件")
+        .accessibilityHint(chat == nil ? NSLocalizedString("离线副本不包含附件", comment: "") : NSLocalizedString("打开原件", comment: ""))
         .accessibilityIdentifier(cover == nil && excerpt == nil ? "attachment" : "inlinePreview")
         .disabled(id.isEmpty || chat?.busy != false || chat?.connected != true)
         .onScrollVisibilityChange(threshold: format == .video ? 0.1 : 0.05) { visible = $0 }

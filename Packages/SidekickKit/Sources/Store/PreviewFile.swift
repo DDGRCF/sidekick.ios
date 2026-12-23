@@ -45,8 +45,8 @@ final class PreviewFile: Identifiable, Sendable {
         case name, size
         var errorDescription: String? {
             switch self {
-            case .name: "文件名无效。"
-            case .size: "文件为空或超过 16 MiB。"
+            case .name: NSLocalizedString("文件名无效。", comment: "")
+            case .size: NSLocalizedString("文件为空或超过 16 MiB。", comment: "")
             }
         }
     }

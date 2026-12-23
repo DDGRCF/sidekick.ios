@@ -28,7 +28,7 @@ struct OfflineThreads: View {
                         if let tool = copy.tool { AgentIcon(tool: tool) }
                         VStack(alignment: .leading, spacing: 6) {
                             Text(verbatim: title(copy)).font(.headline)
-                            Text("\(copy.station) · \(copy.count) 条 · \(copy.savedAt.formatted())")
+                            Text(String(format: NSLocalizedString("%1$@ · %2$@ 条 · %3$@", comment: ""), "\(copy.station)", "\(copy.count)", "\(copy.savedAt.formatted())"))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
@@ -42,7 +42,7 @@ struct OfflineThreads: View {
             }
         }
         .navigationTitle("离线副本")
-        .searchable(text: $search, prompt: "搜索标题或工作站")
+        .searchable(text: $search, prompt: NSLocalizedString("搜索标题或工作站", comment: ""))
         .onAppear { refresh() }
     }
 

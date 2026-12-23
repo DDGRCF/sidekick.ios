@@ -227,10 +227,10 @@ final class RemoteWorkspace: Identifiable {
         } else if matches.count == 1, let row = matches.first {
             try activate(row)
         } else if !matches.isEmpty {
-            throw LinkError.rejected("有多个运行中的实例，请在「进行中」选择。")
+            throw LinkError.rejected(NSLocalizedString("有多个运行中的实例，请在「进行中」选择。", comment: ""))
         } else if item.resumable {
             try await start(tool: item.tool, cwd: item.cwd, resume: item.conversation)
-        } else { throw LinkError.rejected("工作站上的会话已经结束。") }
+        } else { throw LinkError.rejected(NSLocalizedString("工作站上的会话已经结束。", comment: "")) }
     }
 
     func switchMode(_ source: RemoteChat) async throws {

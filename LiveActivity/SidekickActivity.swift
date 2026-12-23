@@ -49,7 +49,7 @@ struct SidekickActivity: Widget {
     }
 
     private func label(_ context: ActivityViewContext<SessionAttributes>) -> String {
-        context.isStale ? "打开应用刷新状态" : context.state.phase.label
+        context.isStale ? NSLocalizedString("打开应用刷新状态", comment: "") : context.state.phase.label
     }
 
     private func color(_ phase: SessionSignal) -> Color {

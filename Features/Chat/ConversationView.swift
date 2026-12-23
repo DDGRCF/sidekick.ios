@@ -50,7 +50,7 @@ struct ConversationView: View {
     private var navigationTitle: String {
         if let remote, let space { return space.displayTitle(remote.entry) }
         if let offline, let savedStore { return savedStore.title("copy/" + offline.id, fallback: offline.title) }
-        return "本地演示"
+        return NSLocalizedString("本地演示", comment: "")
     }
 
     var body: some View {
@@ -60,7 +60,7 @@ struct ConversationView: View {
                     if let remote {
                         TranscriptHeader(chat: remote)
                     } else if let offline {
-                        Text("离线副本 · \(offline.savedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
+                        Text(String(format: NSLocalizedString("离线副本 · %1$@", comment: ""), "\(offline.savedAt.formatted())")).font(.footnote).foregroundStyle(.secondary)
                     } else if let session {
                         Text(session.title)
                         .font(.title.weight(.semibold))
@@ -97,7 +97,7 @@ struct ConversationView: View {
                             original: offline.title, remote: nil, messages: messages)
                     } else if let session {
                         ConversationHeading(store: temporaryStore, key: "demo/" + session.id,
-                            original: "本地演示", remote: nil, messages: messages)
+                            original: NSLocalizedString("本地演示", comment: ""), remote: nil, messages: messages)
                     } else if let remote {
                         Text(verbatim: remote.entry.label).font(.headline)
                     }
@@ -234,10 +234,10 @@ struct ConversationView: View {
 
     private func author(_ role: ChatMessage.Role) -> String {
         switch role {
-        case .user: "我"
-        case .assistant: remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Docklet" : "回复")
-        case .system: "系统"
-        case .tool: "工具"
+        case .user: NSLocalizedString("我", comment: "")
+        case .assistant: remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Docklet" : NSLocalizedString("回复", comment: ""))
+        case .system: NSLocalizedString("系统", comment: "")
+        case .tool: NSLocalizedString("工具", comment: "")
         }
     }
 
@@ -259,7 +259,7 @@ struct ConversationView: View {
                 Text(AttributedString(content).marking(term)).font(.footnote.monospaced())
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             } label: {
-                Label(title, systemImage: title == "思考" ? "brain" : "terminal")
+                Label(title, systemImage: title == NSLocalizedString("思考", comment: "") ? "brain" : "terminal")
                     .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             }
             .padding(.leading, 12)

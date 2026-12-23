@@ -203,8 +203,8 @@ struct SavedThread: Identifiable, Codable, Hashable {
         case unavailable, tooLarge
         var errorDescription: String? {
             switch self {
-            case .unavailable: "无法访问本机记录，请解锁设备后重试。"
-            case .tooLarge: "本次内容超过 8 MiB，未保存。"
+            case .unavailable: NSLocalizedString("无法访问本机记录，请解锁设备后重试。", comment: "")
+            case .tooLarge: NSLocalizedString("本次内容超过 8 MiB，未保存。", comment: "")
             }
         }
     }

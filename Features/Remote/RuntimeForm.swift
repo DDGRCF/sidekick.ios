@@ -41,7 +41,7 @@ struct RuntimeForm: View {
     private var requestTitle: some View {
         let detail = item.string("detail")
         return VStack(alignment: .leading, spacing: 8) {
-            Text(item.string("title").isEmpty ? "工作站请求" : item.string("title"))
+            Text(item.string("title").isEmpty ? NSLocalizedString("工作站请求", comment: "") : item.string("title"))
                 .font(.title2.weight(.semibold))
             if !detail.isEmpty {
                 Text(verbatim: detail).font(.callout).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled)

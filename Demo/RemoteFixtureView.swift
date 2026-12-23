@@ -7,7 +7,7 @@ struct RemoteFixtureView: View {
     @State private var workspace: RemoteWorkspace
 
     init() {
-        let station = Station(id: "fixture", kind: "bridge", name: "测试工作站", online: true, revoked_at: nil)
+        let station = Station(id: "fixture", kind: "bridge", name: NSLocalizedString("测试工作站", comment: ""), online: true, revoked_at: nil)
         let space = RemoteWorkspace(account: AccountModel(), station: station)
         space.useFixture(FixtureChannel())
         _workspace = State(initialValue: space)
@@ -54,10 +54,10 @@ struct RemoteFixtureView: View {
     private var level = "medium"
     private var config: Fields {
         ["session_id": "fixture", "model": model, "thinking_level": level, "context_usage": ["percent": 18],
-         "available_models": [["id": "standard", "name": "标准模型", "provider": "Codex"],
-                              ["id": "fast", "name": "快速模型", "provider": "Codex"]],
+         "available_models": [["id": "standard", "name": NSLocalizedString("标准模型", comment: ""), "provider": "Codex"],
+                              ["id": "fast", "name": NSLocalizedString("快速模型", comment: ""), "provider": "Codex"]],
          "available_thinking_levels": ["low", "medium", "high"],
-         "quota": ["plan": "测试套餐", "windows": [["label": "5h", "used_percent": 38] as Fields,
+         "quota": ["plan": NSLocalizedString("测试套餐", comment: ""), "windows": [["label": "5h", "used_percent": 38] as Fields,
                                                  ["label": "7d", "used_percent": 17] as Fields]] as Fields]
     }
 
@@ -65,8 +65,8 @@ struct RemoteFixtureView: View {
         switch kind {
         case "list_sessions":
             let session: Fields = ["id": "fixture", "tool": "Codex", "cwd": "/workspace/Docklet",
-                "title": "侧栏在窄屏下的行为", "backend": 3, "activity": 3,
-                "last_reply_preview": "保留选中的会话，窗口变窄时优先显示正文。",
+                "title": NSLocalizedString("侧栏在窄屏下的行为", comment: ""), "backend": 3, "activity": 3,
+                "last_reply_preview": NSLocalizedString("保留选中的会话，窗口变窄时优先显示正文。", comment: ""),
                 "conversation": ["id": "thread"]]
             if ProcessInfo.processInfo.arguments.contains("-test-terminal") {
                 let term: Fields = ["id": "term", "tool": "shell", "backend": 1, "cwd": "/workspace/Docklet"]
@@ -77,13 +77,13 @@ struct RemoteFixtureView: View {
             let now = Int(Date().timeIntervalSince1970 * 1000)
             let history: [Fields] = [
                 ["tool": "Codex", "conversation": ["id": "sub"], "cwd": "/workspace/Docklet",
-                 "parent_id": "branch", "relation": 1, "title": "检查焦点顺序",
-                 "preview": "已记录键盘导航路径。", "updated_unix_ms": String(now)],
+                 "parent_id": "branch", "relation": 1, "title": NSLocalizedString("检查焦点顺序", comment: ""),
+                 "preview": NSLocalizedString("已记录键盘导航路径。", comment: ""), "updated_unix_ms": String(now)],
                 ["tool": "Codex", "conversation": ["id": "branch"], "cwd": "/workspace/Docklet",
-                 "parent_id": "thread", "relation": 2, "title": "窄屏返回手势",
-                 "preview": "查看 [分屏说明](https://example.invalid/layout)", "updated_unix_ms": String(now - 60_000)],
+                 "parent_id": "thread", "relation": 2, "title": NSLocalizedString("窄屏返回手势", comment: ""),
+                 "preview": NSLocalizedString("查看 [分屏说明](https://example.invalid/layout)", comment: ""), "updated_unix_ms": String(now - 60_000)],
                 ["tool": "Codex", "conversation": ["id": "thread"], "cwd": "/workspace/Docklet",
-                 "session_id": "fixture", "title": "侧栏在窄屏下的行为", "preview": "侧栏在窄屏下的行为",
+                 "session_id": "fixture", "title": NSLocalizedString("侧栏在窄屏下的行为", comment: ""), "preview": NSLocalizedString("侧栏在窄屏下的行为", comment: ""),
                  "updated_unix_ms": String(now - 120_000)]
             ]
             return ["entries": history]
@@ -92,16 +92,16 @@ struct RemoteFixtureView: View {
             return ["session": ["id": "newterm", "tool": "shell", "backend": 1, "cwd": body.string("cwd")] as Fields]
         case "subscribe" where body.string("session_id") != "fixture":
             guard body["streams"] as? [Int] == [4] else { throw LinkError.invalid }
-            let data = Data("\u{1b}[32mDocklet\u{1b}[0m  终端已连接\r\n$ ".utf8)
+            let data = Data("\u{1b}[32mDocklet\u{1b}[0m  \(NSLocalizedString("终端已连接", comment: ""))\r\n$ ".utf8)
             dispatch(["session_id": body.string("session_id"), "event_seq": "1",
                       "pty_output": ["data": data.base64EncodedString(), "cols": 80, "rows": 24, "reset": true] as Fields])
             return [:]
         case "pty_resize", "pty_write": return [:]
         case "subscribe":
-            let request: Fields = ["kind": 1, "request_id": "req", "title": "运行测试需要确认",
-                "detail": "在 Docklet 工作区执行本地测试。", "approval_options": [
-                    ["id": "once", "label": "仅允许这次", "preview": "scripts/test-chat"],
-                    ["id": "deny", "label": "拒绝"]]]
+            let request: Fields = ["kind": 1, "request_id": "req", "title": NSLocalizedString("运行测试需要确认", comment: ""),
+                "detail": NSLocalizedString("在 Docklet 工作区执行本地测试。", comment: ""), "approval_options": [
+                    ["id": "once", "label": NSLocalizedString("仅允许这次", comment: ""), "preview": "scripts/test-chat"],
+                    ["id": "deny", "label": NSLocalizedString("拒绝", comment: "")]]]
             dispatch(["session_id": "fixture", "event_seq": "1", "runtime_request": request])
             return [:]
         case "get_media":
@@ -113,23 +113,23 @@ struct RemoteFixtureView: View {
                     "eof": end == illustration.count, "sha256_plain": Data(SHA256.hash(data: illustration)).base64EncodedString()]
         case "get_messages":
             if body.string("conversation_id") != "thread" {
-                let request = body.string("conversation_id") == "sub" ? "检查焦点顺序" : "检查窄屏返回手势"
+                let request = body.string("conversation_id") == "sub" ? NSLocalizedString("检查焦点顺序", comment: "") : NSLocalizedString("检查窄屏返回手势", comment: "")
                 let rows: [Fields] = [
                     ["seq": "1", "role": 1, "id": "request", "parts": [["text": ["text": request]]]],
-                    ["seq": "2", "role": 2, "id": "answer", "parts": [["text": ["text": "已记录键盘导航路径。"]]]]
+                    ["seq": "2", "role": 2, "id": "answer", "parts": [["text": ["text": NSLocalizedString("已记录键盘导航路径。", comment: "")]]]]
                 ]
                 return ["messages": rows]
             }
-            let picture: Fields = ["media_id": "layout", "filename": "窗口布局.png", "kind": 1,
+            let picture: Fields = ["media_id": "layout", "filename": NSLocalizedString("窗口布局.png", comment: ""), "kind": 1,
                                    "size_bytes": String(illustration.count), "mime_type": "image/png"]
             let rows: [Fields] = [
                 ["seq": "1", "role": 1, "id": "q", "parts": [
-                    ["text": ["text": "iPad 分屏后，怎么让正在读的对话留在前台？"]]]],
+                    ["text": ["text": NSLocalizedString("iPad 分屏后，怎么让正在读的对话留在前台？", comment: "")]]]],
                 ["seq": "2", "role": 2, "id": "a", "parts": [
-                    ["text": ["text": "保留选中的会话，窗口变窄时优先显示正文。返回列表后，再把焦点交还给侧栏。"]],
+                    ["text": ["text": NSLocalizedString("保留选中的会话，窗口变窄时优先显示正文。返回列表后，再把焦点交还给侧栏。", comment: "")]],
                     ["text": ["text": "~~~swift\nif selection != nil {\n    column = .detail\n}\n~~~"]],
                     ["media": picture],
-                    ["text": ["text": "**还需验证**\n\n- [x] 窄屏优先显示正文\n- [ ] 切换会话后恢复草稿"]]]]
+                    ["text": ["text": NSLocalizedString("**还需验证**\n\n- [x] 窄屏优先显示正文\n- [ ] 切换会话后恢复草稿", comment: "")]]]]
             ]
             return ["messages": rows]
         case "get_workspace_context":

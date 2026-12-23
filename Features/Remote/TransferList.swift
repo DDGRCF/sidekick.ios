@@ -50,14 +50,14 @@ struct TransferList: View {
             } else {
                 batchActions(DownloadItem.pending(items, query: query, history: downloads))
             }
-            files(items, footer: "批量下载只保存筛选结果中没有匹配记录的附件。关闭面板会停止后续下载，已保存的文件会保留。")
+            files(items, footer: NSLocalizedString("批量下载只保存筛选结果中没有匹配记录的附件。关闭面板会停止后续下载，已保存的文件会保留。", comment: ""))
         case .downloads:
             if let failure {
                 Text(failure).foregroundStyle(.secondary)
                 Button("重试") { load() }
             } else {
-                files(downloads, footer: space.account.library == nil ? "仅保留本次会话的记录。" :
-                    "此工作站最近 100 条下载记录。点按重新下载，左滑仅移除本机记录。")
+                files(downloads, footer: space.account.library == nil ? NSLocalizedString("仅保留本次会话的记录。", comment: "") :
+                    NSLocalizedString("此工作站最近 100 条下载记录。点按重新下载，左滑仅移除本机记录。", comment: ""))
             }
         case .uploads:
             let uploads = chat.transfers.filter { $0.uploading && matches($0.name) }
@@ -84,18 +84,18 @@ struct TransferList: View {
             Button("取消下载", role: .cancel) { worker?.cancel() }
         } else {
             if batch.total > 0 {
-                Text((batch.cancelled ? "已取消 · " : "") + "已保存 \(batch.completed.count) 个，失败 \(batch.failed.count) 个")
+                Text((batch.cancelled ? NSLocalizedString("已取消 · ", comment: "") : "") + String(format: NSLocalizedString("已保存 %1$@ 个，失败 %2$@ 个", comment: ""), "\(batch.completed.count)", "\(batch.failed.count)"))
                 if let issue = batch.issue { Text(issue).font(.footnote).foregroundStyle(.secondary) }
             }
             if !pending.isEmpty {
-                Button("批量下载（\(pending.count)）", systemImage: "folder.badge.plus") {
+                Button(String(format: NSLocalizedString("批量下载（%1$@）", comment: ""), "\(pending.count)"), systemImage: "folder.badge.plus") {
                     selection = pending
                     picking = true
                 }.disabled(!chat.connected || chat.busy).accessibilityIdentifier("batchDownload")
                 let failed = Set(batch.failed.map(\.id))
                 let retries = pending.filter { failed.contains($0.id) }
                 if !retries.isEmpty {
-                    Button("重试失败项（\(retries.count)）") {
+                    Button(String(format: NSLocalizedString("重试失败项（%1$@）", comment: ""), "\(retries.count)")) {
                         selection = retries
                         picking = true
                     }.disabled(!chat.connected || chat.busy)
@@ -105,7 +105,7 @@ struct TransferList: View {
     }
 
     private var empty: some View {
-        Text(query.isEmpty ? "暂无文件" : "没有匹配的文件").foregroundStyle(.secondary)
+        Text(query.isEmpty ? NSLocalizedString("暂无文件", comment: "") : NSLocalizedString("没有匹配的文件", comment: "")).foregroundStyle(.secondary)
     }
 
     private func matches(_ name: String) -> Bool {

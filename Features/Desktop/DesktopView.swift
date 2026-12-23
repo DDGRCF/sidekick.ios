@@ -58,7 +58,7 @@ struct DesktopView: View {
                     }.frame(maxWidth: 360).padding()
                 }
             }
-            .navigationTitle(session == nil ? "远程桌面" : chat.entry.tool)
+            .navigationTitle(session == nil ? NSLocalizedString("远程桌面", comment: "") : chat.entry.tool)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { end() }.accessibilityIdentifier("desktopClose") }
@@ -66,7 +66,7 @@ struct DesktopView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("共享来源", systemImage: "display") {
                             ForEach(1...max(1, session.count), id: \.self) { index in
-                                Button("屏幕 \(index)") { session.select(index) }
+                                Button(String(format: NSLocalizedString("屏幕 %1$@", comment: ""), "\(index)")) { session.select(index) }
                             }
                             Button("忘记授权并结束", role: .destructive) { forget = true }
                         }
@@ -119,7 +119,7 @@ struct DesktopView: View {
                 HStack(spacing: 8) {
                     if session.permissions == 0 { Label("仅查看", systemImage: "eye") }
                     if session.permissions & 2 != 0 {
-                        Button(pointer ? "暂停鼠标" : "启用鼠标", systemImage: "computermouse") { pointer.toggle() }
+                        Button(pointer ? NSLocalizedString("暂停鼠标", comment: "") : NSLocalizedString("启用鼠标", comment: ""), systemImage: "computermouse") { pointer.toggle() }
                             .tint(pointer ? .mint : .secondary)
                         Button("右键") { session.send("r") }
                         Button("上滚") { session.send("s -2") }
@@ -129,14 +129,14 @@ struct DesktopView: View {
                         if session.permissions & 4 != 0 {
                             Button("粘贴到电脑") {
                                 if let value = UIPasteboard.general.string, !value.isEmpty {
-                                    if value.utf8.count > 4096 { session.inputError = "每次最多粘贴 4096 字节。" }
+                                    if value.utf8.count > 4096 { session.inputError = NSLocalizedString("每次最多粘贴 4096 字节。", comment: "") }
                                     else { session.send("p " + value) }
                                 }
                             }
                         }
-                        ForEach(["Esc", "Tab", "退格", "回车", "Ctrl+C", "←", "↑", "→", "↓"], id: \.self) { label in
+                        ForEach(["Esc", "Tab", NSLocalizedString("退格", comment: ""), NSLocalizedString("回车", comment: ""), "Ctrl+C", "←", "↑", "→", "↓"], id: \.self) { label in
                             Button(label) {
-                                let keys = ["Esc": 65307, "Tab": 65289, "退格": 65288, "回车": 65293,
+                                let keys = ["Esc": 65307, "Tab": 65289, NSLocalizedString("退格", comment: ""): 65288, NSLocalizedString("回车", comment: ""): 65293,
                                             "←": 65361, "↑": 65362, "→": 65363, "↓": 65364]
                                 if let key = keys[label] { session.send("k 0 \(key)") }
                                 else if label == "Ctrl+C" { session.send("k 1 99") }

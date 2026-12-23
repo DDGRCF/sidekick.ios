@@ -42,7 +42,7 @@ struct ChatTools: View {
             .onDisappear { transferTask?.cancel() }
             .scrollContentBackground(.hidden)
             .background(panel == .request ? SidekickStyle.paper : SidekickStyle.sidebar)
-            .navigationTitle(panel.rawValue).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(NSLocalizedString(panel.rawValue, comment: "")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if panel == .context {
                     ToolbarItem(placement: .primaryAction) {
@@ -56,7 +56,7 @@ struct ChatTools: View {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("closeTools") }
             }
             .task(id: panel == .files ? text : String(contextRevision)) { await fetch() }
-            .confirmationDialog("更改会话权限为「\(modeName(mode))」？", isPresented: Binding(
+            .confirmationDialog(String(format: NSLocalizedString("更改会话权限为「%1$@」？", comment: ""), "\(modeName(mode))"), isPresented: Binding(
                 get: { mode != 0 }, set: { if !$0 { mode = 0 } }), titleVisibility: .visible) {
                 Button("确认更改", role: .destructive) { update("runtime_mode", mode) }
             }
@@ -112,7 +112,7 @@ struct ChatTools: View {
 
     @ViewBuilder private var files: some View {
         TextField("搜索路径", text: $text).autocorrectionDisabled().textInputAutocapitalization(.never)
-        NavigationLink("浏览目录") {
+        NavigationLink(NSLocalizedString("浏览目录", comment: "")) {
             FileBrowser(chat: chat, path: "", directory: true) { attach($0) }
         }
         let rows = result.rows("files")
@@ -122,7 +122,7 @@ struct ChatTools: View {
             HStack {
                 Button("引用", systemImage: "at") { attach(path) }
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
-                    .frame(width: 44, height: 44).accessibilityLabel("引用 " + path)
+                    .frame(width: 44, height: 44).accessibilityLabel(NSLocalizedString("引用 ", comment: "") + path)
                 NavigationLink {
                     FileBrowser(chat: chat, path: path, directory: folder) { attach($0) }
                 } label: {
@@ -192,11 +192,11 @@ struct ChatTools: View {
 
     private func modeName(_ id: Int) -> String {
         switch id {
-        case 1: "逐次审批"
-        case 2: "自动接受编辑"
-        case 3: "自动"
-        case 4: "完全访问"
-        default: "未知模式"
+        case 1: NSLocalizedString("逐次审批", comment: "")
+        case 2: NSLocalizedString("自动接受编辑", comment: "")
+        case 3: NSLocalizedString("自动", comment: "")
+        case 4: NSLocalizedString("完全访问", comment: "")
+        default: NSLocalizedString("未知模式", comment: "")
         }
     }
 

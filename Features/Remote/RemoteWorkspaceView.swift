@@ -62,7 +62,7 @@ struct RemoteWorkspaceView: View {
                             space.scope = index
                         } label: {
                             VStack(spacing: 8) {
-                                Text(["进行中", "历史", "归档"][index])
+                                Text([NSLocalizedString("进行中", comment: ""), NSLocalizedString("历史", comment: ""), NSLocalizedString("归档", comment: "")][index])
                                     .font(.subheadline.weight(space.scope == index ? .semibold : .regular))
                                     .foregroundStyle(space.scope == index ? Color.primary : Color.secondary)
                                 Capsule().fill(space.scope == index ? SidekickStyle.accent : .clear)
@@ -88,7 +88,7 @@ struct RemoteWorkspaceView: View {
                 }
                 ForEach(results.others) { row($0, in: results) }
                 if results.pinned.isEmpty && results.others.isEmpty && space.error == nil {
-                    Text(query.isEmpty ? "暂无会话" : "没有匹配的会话").foregroundStyle(.secondary)
+                    Text(query.isEmpty ? NSLocalizedString("暂无会话", comment: "") : NSLocalizedString("没有匹配的会话", comment: "")).foregroundStyle(.secondary)
                 }
                 if space.scope != 0 && !space.page.isEmpty {
                     Button("加载更早的历史") { Task { await space.refresh(more: true) } }
@@ -99,7 +99,7 @@ struct RemoteWorkspaceView: View {
             .background(SidekickStyle.sidebar)
             .navigationTitle(space.station.name)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: "搜索已加载的会话")
+            .searchable(text: $query, prompt: NSLocalizedString("搜索已加载的会话", comment: ""))
             .refreshable { await space.refresh() }
             .task(id: space.scope) { await space.refresh() }
             .toolbar {
@@ -157,7 +157,7 @@ struct RemoteWorkspaceView: View {
                 ForEach([2, 1], id: \.self) { kind in
                     let children = group.related.filter { $0.relation == kind }
                     if !children.isEmpty {
-                        Section(kind == 2 ? "分支" : "子任务 · 只读") {
+                        Section(kind == 2 ? NSLocalizedString("分支", comment: "") : NSLocalizedString("子任务 · 只读", comment: "")) {
                             ForEach(children) { entry in
                                 row(HistoryGroup(main: entry), in: results, parent: group.main.historyKey)
                             }
@@ -223,11 +223,11 @@ private struct WorkspaceEntry: View {
         .listRowBackground(Color.clear)
         .listRowSeparatorTint(SidekickStyle.rule)
         .contextMenu {
-            Button(pinned ? "取消置顶" : "置顶", systemImage: "pin") { stars.toggle(key); moved() }
+            Button(pinned ? NSLocalizedString("取消置顶", comment: "") : NSLocalizedString("置顶", comment: ""), systemImage: "pin") { stars.toggle(key); moved() }
             if item.sessionID.isEmpty {
                 Button("对话概要", systemImage: "text.alignleft") { summary = true }
                     .accessibilityIdentifier("historySummary")
-                Button(archived ? "恢复" : "归档", systemImage: "archivebox") { archive.toggle(key); moved() }
+                Button(archived ? NSLocalizedString("恢复", comment: "") : NSLocalizedString("归档", comment: ""), systemImage: "archivebox") { archive.toggle(key); moved() }
             }
             if !id.isEmpty {
                 Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = id }
@@ -265,7 +265,7 @@ private struct NewSession: View {
                 Picker("工作区", selection: $cwd) {
                     ForEach(space.folders, id: \.self) { Text($0).tag($0) }
                 }
-                NavigationLink("浏览并添加工作区") { FolderBrowser(space: space, selected: $cwd) }
+                NavigationLink(NSLocalizedString("浏览并添加工作区", comment: "")) { FolderBrowser(space: space, selected: $cwd) }
                 if space.supportsPTY && tool != "shell" { Toggle("终端会话", isOn: $terminal) }
                 if let error { Text(error).foregroundStyle(.red) }
                 if busy { ProgressView() }

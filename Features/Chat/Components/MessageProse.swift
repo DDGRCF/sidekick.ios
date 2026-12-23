@@ -35,7 +35,7 @@ struct MessageProse: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: done ? "checkmark.square" : "square")
                     .imageScale(.small).foregroundStyle(.secondary)
-                    .accessibilityLabel(done ? "已完成" : "未完成")
+                    .accessibilityLabel(done ? NSLocalizedString("已完成", comment: "") : NSLocalizedString("未完成", comment: ""))
                 rich(text)
             }
         case let .quote(text):

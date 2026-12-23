@@ -65,7 +65,7 @@ struct DraftComposer: View {
             .frame(minHeight: 56)
             .padding(.horizontal, 16)
             .modifier(ComposerSurface(focused: editing.wrappedValue))
-            Text(draft.isEmpty ? "离线草稿 · 不会发送" : "已保存在本机 · 不会发送")
+            Text(draft.isEmpty ? NSLocalizedString("离线草稿 · 不会发送", comment: "") : NSLocalizedString("已保存在本机 · 不会发送", comment: ""))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)

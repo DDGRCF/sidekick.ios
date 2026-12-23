@@ -38,10 +38,10 @@ enum MLXIssue: LocalizedError {
     case invalid, unavailable, busy, inactive
     var errorDescription: String? {
         switch self {
-        case .invalid: "模型返回的概要不完整，已保留原记录。请重试或切换模型。"
-        case .unavailable: "本地模型文件不可用，请在端侧模型设置中重新下载。"
-        case .busy: "另一个会话正在使用本地模型，请稍后重试。"
-        case .inactive: "请在应用前台使用 MLX 生成概要。"
+        case .invalid: NSLocalizedString("模型返回的概要不完整，已保留原记录。请重试或切换模型。", comment: "")
+        case .unavailable: NSLocalizedString("本地模型文件不可用，请在端侧模型设置中重新下载。", comment: "")
+        case .busy: NSLocalizedString("另一个会话正在使用本地模型，请稍后重试。", comment: "")
+        case .inactive: NSLocalizedString("请在应用前台使用 MLX 生成概要。", comment: "")
         }
     }
 }

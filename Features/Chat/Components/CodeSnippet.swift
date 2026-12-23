@@ -36,7 +36,7 @@ struct CodeSnippet: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(copiedAt == nil ? "复制代码" : "已复制")
+                .accessibilityLabel(copiedAt == nil ? NSLocalizedString("复制代码", comment: "") : NSLocalizedString("已复制", comment: ""))
                 .accessibilityIdentifier("copyCode")
                 .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
                     checkClipboard()

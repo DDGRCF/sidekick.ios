@@ -19,7 +19,7 @@ struct SessionRow: View {
                 Text(draft.isEmpty ? session.prompt : draft)
                     .font(.subheadline).lineLimit(2).lineSpacing(3)
                     .foregroundStyle(.secondary)
-                Text(draft.isEmpty ? session.filename : "未完成草稿")
+                Text(draft.isEmpty ? session.filename : NSLocalizedString("未完成草稿", comment: ""))
                     .font(.caption.monospaced()).lineLimit(1)
                     .foregroundStyle(draft.isEmpty ? Color.secondary : SidekickStyle.accent)
             }

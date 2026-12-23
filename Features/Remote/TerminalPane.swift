@@ -95,7 +95,7 @@ struct TerminalPane: View {
                             }
                             .buttonStyle(.plain).disabled(space.link == nil)
                             .accessibilityIdentifier("terminalTab-" + item.sessionID)
-                            .accessibilityValue(unread ? "有新输出" : "")
+                            .accessibilityValue(unread ? NSLocalizedString("有新输出", comment: "") : "")
                             .accessibilityAddTraits(current ? .isSelected : [])
                         }
                     }

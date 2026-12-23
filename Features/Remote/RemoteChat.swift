@@ -191,9 +191,9 @@ final class RemoteChat {
         guard canWrite else { throw LinkError.offline }
         let failure: String
         switch field {
-        case "model": failure = "未确认模型切换"
-        case "thinking_level": failure = "未确认思考强度切换"
-        case "runtime_mode": failure = "未确认权限切换"
+        case "model": failure = NSLocalizedString("未确认模型切换", comment: "")
+        case "thinking_level": failure = NSLocalizedString("未确认思考强度切换", comment: "")
+        case "runtime_mode": failure = NSLocalizedString("未确认权限切换", comment: "")
         default: throw LinkError.invalid
         }
         let originalModel = options.modelID

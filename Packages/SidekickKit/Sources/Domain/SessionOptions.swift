@@ -28,7 +28,7 @@ struct SessionOptions {
     var modelTitle: String {
         let name = currentModel.string("name").trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { return name }
-        return modelID.isEmpty ? "选择模型" : modelID
+        return modelID.isEmpty ? NSLocalizedString("选择模型", comment: "") : modelID
     }
 
     func selected(_ model: Fields) -> Bool {
@@ -88,7 +88,7 @@ struct QuotaWindow {
         used = value
         let minutes = fields.number("window_minutes")
         let name = fields.string("label")
-        label = !name.isEmpty ? name : (minutes > 0 ? "\(minutes) 分钟" : "额度")
+        label = !name.isEmpty ? name : (minutes > 0 ? String(format: NSLocalizedString("%1$@ 分钟", comment: ""), "\(minutes)") : NSLocalizedString("额度", comment: ""))
         let time = fields.number("resets_at_unix_sec")
         reset = (1...253402300799).contains(time) ? Date(timeIntervalSince1970: Double(time)) : nil
     }
@@ -173,16 +173,16 @@ struct ReasoningScale: Equatable {
 
     static func label(_ value: String) -> String {
         switch value.lowercased() {
-        case "none", "off", "disabled": "关闭"
-        case "minimal", "min": "极低"
-        case "low": "轻量"
-        case "medium", "normal": "均衡"
-        case "high": "深入"
-        case "xhigh", "very_high", "extra_high": "极高"
-        case "max", "maximum": "最高"
-        case "auto": "自动"
-        case "default": "默认"
-        case "": "未指定"
+        case "none", "off", "disabled": NSLocalizedString("关闭推理", value: "关闭", comment: "Reasoning effort")
+        case "minimal", "min": NSLocalizedString("极低", comment: "")
+        case "low": NSLocalizedString("轻量", comment: "")
+        case "medium", "normal": NSLocalizedString("均衡", comment: "")
+        case "high": NSLocalizedString("深入", comment: "")
+        case "xhigh", "very_high", "extra_high": NSLocalizedString("极高", comment: "")
+        case "max", "maximum": NSLocalizedString("最高", comment: "")
+        case "auto": NSLocalizedString("自动", comment: "")
+        case "default": NSLocalizedString("默认", comment: "")
+        case "": NSLocalizedString("未指定", comment: "")
         default: value
         }
     }

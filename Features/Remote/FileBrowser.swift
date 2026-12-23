@@ -41,7 +41,7 @@ struct FileBrowser: View {
                 if more { Button("加载更多") { Task { await read() } }.disabled(loading) }
             }
         }
-        .navigationTitle(path.isEmpty ? "工作区" : (path as NSString).lastPathComponent)
+        .navigationTitle(path.isEmpty ? NSLocalizedString("工作区", comment: "") : (path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($preview)
         .task { if bytes.isEmpty && rows.isEmpty && document == nil { await read() } }
@@ -56,7 +56,7 @@ struct FileBrowser: View {
             if directory {
                 let response = try await chat.link.call("list_dir", fields, "list_dir_resp")
                 rows = response.rows("entries")
-                if response.flag("truncated") { error = "仅显示部分目录项，请使用搜索。" }
+                if response.flag("truncated") { error = NSLocalizedString("仅显示部分目录项，请使用搜索。", comment: "") }
             } else {
                 repeat {
                     try Task.checkCancellation()
@@ -68,11 +68,11 @@ struct FileBrowser: View {
                     guard let data = page.bytes("data"), bytes.count + data.count == page.number("next_offset"),
                           bytes.count + data.count <= limit else { throw LinkError.invalid }
                     if binary && (page.flag("truncated") || page.number("total_size") > limit) {
-                        throw LinkError.rejected("工作区二进制文件无法完整读取，仍可引用。")
+                        throw LinkError.rejected(NSLocalizedString("工作区二进制文件无法完整读取，仍可引用。", comment: ""))
                     }
                     bytes.append(data)
                     more = !page.flag("eof") && !data.isEmpty && bytes.count < limit
-                    if !more && !page.flag("eof") { error = "已达到文件预览上限。" }
+                    if !more && !page.flag("eof") { error = NSLocalizedString("已达到文件预览上限。", comment: "") }
                     if binary && page.flag("eof") {
                         guard bytes.count == page.number("total_size") else { throw LinkError.invalid }
                         document = try PreviewFile(data: bytes, name: path)

@@ -77,16 +77,16 @@ struct Timeline {
 extension ChatMessage.Block {
     static func parse(_ part: Fields) -> [Self] {
         if let text = part["text"] as? Fields { return splitFences(text.string("text")) }
-        if let thinking = part["thinking"] as? Fields { return [.detail(title: "思考", content: thinking.string("text"))] }
+        if let thinking = part["thinking"] as? Fields { return [.detail(title: NSLocalizedString("思考", comment: ""), content: thinking.string("text"))] }
         if let call = part["tool_call"] as? Fields {
             return [.detail(title: call.string("name"), content: call.string("input_json"))]
         }
         if let result = part["tool_result"] as? Fields {
-            return [.detail(title: result.flag("is_error") ? "执行出错" : "执行结果", content: result.string("output"))]
+            return [.detail(title: result.flag("is_error") ? NSLocalizedString("执行出错", comment: "") : NSLocalizedString("执行结果", comment: ""), content: result.string("output"))]
         }
         if let media = part["media"] as? Fields {
             let name = media.string("filename")
-            return [.media(id: media.string("media_id"), name: name.isEmpty ? "附件" : name,
+            return [.media(id: media.string("media_id"), name: name.isEmpty ? NSLocalizedString("附件", comment: "") : name,
                            hash: media.bytes("sha256_plain") ?? Data())]
         }
         if let event = part["system_event"] as? Fields {
@@ -112,7 +112,7 @@ extension ChatMessage.Block {
                 fence = marker
                 language = trimmed.dropFirst(marker.count).trimmingCharacters(in: .whitespaces)
             } else if !fence.isEmpty && marker == trimmed && marker.hasPrefix(fence) {
-                result.append(.code(filename: language.isEmpty ? "代码" : language, source: lines.joined(separator: "\n")))
+                result.append(.code(filename: language.isEmpty ? NSLocalizedString("代码", comment: "") : language, source: lines.joined(separator: "\n")))
                 lines = []
                 fence = ""
             } else { lines.append(line) }

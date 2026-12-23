@@ -31,7 +31,7 @@ struct AlertPreferences: View {
                     }
                 })).disabled(requesting)
                 if blocked || !ActivityAuthorizationInfo().areActivitiesEnabled {
-                    Link("打开系统设置", destination: URL(string: UIApplication.openSettingsURLString)!)
+                    Link(NSLocalizedString("打开系统设置", comment: ""), destination: URL(string: UIApplication.openSettingsURLString)!)
                 }
             } footer: {
                 Text("仅跟踪当前连接的对话。锁屏仅显示工具和任务状态。灵动岛需要支持的机型。应用挂起或退出后无法接收新事件。")

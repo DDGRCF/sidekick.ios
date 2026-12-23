@@ -71,13 +71,13 @@ import Observation
             sent = nil
             scheduleResize()
         }
-        guard let data = packet.bytes("data") else { problem = "终端数据无效，请重新连接。"; return }
+        guard let data = packet.bytes("data") else { problem = NSLocalizedString("终端数据无效，请重新连接。", comment: ""); return }
         if !selected && !data.isEmpty && !unread { unread = true }
         if let renderer { renderer(data, reset) }
         else {
             if reset { buffered = Data() }
             guard buffered.count + data.count <= 1024 * 1024 else {
-                problem = "终端未就绪，输出过多，请重新打开。"
+                problem = NSLocalizedString("终端未就绪，输出过多，请重新打开。", comment: "")
                 return
             }
             buffered.append(data)
@@ -87,7 +87,7 @@ import Observation
     func write(_ bytes: Data) {
         guard let link, !bytes.isEmpty else { return }
         guard bytes.count <= 256 * 1024 - pending.count else {
-            problem = "输入太长或连接繁忙，本次输入未发送。"
+            problem = NSLocalizedString("输入太长或连接繁忙，本次输入未发送。", comment: "")
             return
         }
         pending.append(bytes)
@@ -104,7 +104,7 @@ import Observation
                 } catch {
                     guard self.epoch == current else { return }
                     self.pending = Data()
-                    self.problem = "终端输入未确认，请核对画面。" + error.localizedDescription
+                    self.problem = NSLocalizedString("终端输入未确认，请核对画面。", comment: "") + error.localizedDescription
                     return
                 }
             }
@@ -133,7 +133,7 @@ import Observation
             } catch {
                 guard self.epoch == current, !Task.isCancelled else { return }
                 self.sent = nil
-                self.problem = "终端尺寸同步失败。" + error.localizedDescription
+                self.problem = NSLocalizedString("终端尺寸同步失败。", comment: "") + error.localizedDescription
             }
         }
     }

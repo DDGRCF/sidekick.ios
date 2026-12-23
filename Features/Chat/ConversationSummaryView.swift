@@ -17,7 +17,7 @@ struct SummaryPreferences: View {
                     }
                 }.disabled(engine.generating)
                 if let reason = LocalSummaryEngine.unavailableReason {
-                    Text(reason + " 选择此项时使用本机摘录。").font(.footnote).foregroundStyle(.secondary)
+                    Text(reason + NSLocalizedString(" 选择此项时使用本机摘录。", comment: "")).font(.footnote).foregroundStyle(.secondary)
                 }
             } header: { Text("系统引擎") }
             Section {
@@ -40,7 +40,7 @@ struct SummaryPreferences: View {
         .navigationTitle("端侧模型").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("删除本机模型文件？使用中的模型删除后会切回系统引擎。", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { model in
-            Button("删除 " + model.label, role: .destructive) { engine.remove(model) }
+            Button(NSLocalizedString("删除 ", comment: "") + model.label, role: .destructive) { engine.remove(model) }
         }
     }
 
@@ -55,7 +55,7 @@ struct SummaryPreferences: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(model.label).font(.headline)
                             Text(ByteCountFormatter.string(fromByteCount: model.bytes, countStyle: .file) +
-                                 (selected ? " · 已启用" : installed ? " · 已安装" : ""))
+                                 (selected ? NSLocalizedString(" · 已启用", comment: "") : installed ? NSLocalizedString(" · 已安装", comment: "") : ""))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -75,8 +75,8 @@ struct SummaryPreferences: View {
             }.buttonStyle(.borderless)
             if engine.downloading == model {
                 ProgressView(value: Double(engine.received), total: Double(model.bytes))
-                Text(engine.received == model.bytes ? "正在校验文件…" :
-                    ByteCountFormatter.string(fromByteCount: engine.received, countStyle: .file) + " 已下载")
+                Text(engine.received == model.bytes ? NSLocalizedString("正在校验文件…", comment: "") :
+                    ByteCountFormatter.string(fromByteCount: engine.received, countStyle: .file) + NSLocalizedString(" 已下载", comment: ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 4)
@@ -161,7 +161,7 @@ struct ConversationSummaryView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(verbatim: report.title).font(.title2.bold()).accessibilityIdentifier("summaryTitle")
                             HStack(spacing: 6) {
-                                Label(report.engine ?? (report.generated ? "Apple 设备端模型" : "本机摘录"),
+                                Label(report.engine ?? (report.generated ? NSLocalizedString("Apple 设备端模型", comment: "") : NSLocalizedString("本机摘录", comment: "")),
                                       systemImage: report.generated ? "cpu" : "text.quote")
                                 Text("·")
                                 Text(report.updated, style: .relative)
@@ -169,9 +169,9 @@ struct ConversationSummaryView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                             if store.progress[key] == nil && !reading { updates(report) }
                         }
-                        section(report.generated ? "已完成进展" : "最近请求", report.progress)
-                        section(report.generated ? "当前状态" : "最近回复", report.status)
-                        if !report.files.isEmpty { section("提及文件", report.files.joined(separator: "\n")) }
+                        section(report.generated ? NSLocalizedString("已完成进展", comment: "") : NSLocalizedString("最近请求", comment: ""), report.progress)
+                        section(report.generated ? NSLocalizedString("当前状态", comment: "") : NSLocalizedString("最近回复", comment: ""), report.status)
+                        if !report.files.isEmpty { section(NSLocalizedString("提及文件", comment: ""), report.files.joined(separator: "\n")) }
                     }
                     if let partial = store.progress[key] {
                         HStack { ProgressView(); Text("正在整理本次对话").font(.subheadline) }
@@ -201,7 +201,7 @@ struct ConversationSummaryView: View {
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     if let record = store.records[key] {
-                        Button(copied ? "已复制" : "复制概要", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                        Button(copied ? NSLocalizedString("已复制", comment: "") : NSLocalizedString("复制概要", comment: ""), systemImage: copied ? "checkmark" : "doc.on.doc") {
                             UIPasteboard.general.string = record.markdown
                             copiedAt = UIPasteboard.general.changeCount
                         }
@@ -253,7 +253,7 @@ struct ConversationSummaryView: View {
         if pending != 0 {
             HStack {
                 if let pending {
-                    Text("另有 \(pending) 条已加载的新消息")
+                    Text(String(format: NSLocalizedString("另有 %1$@ 条已加载的新消息", comment: ""), "\(pending)"))
                 } else {
                     Text("已读取本机缓存")
                 }

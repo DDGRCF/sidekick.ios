@@ -1,5 +1,6 @@
 name: Sidekick
 options:
+  developmentLanguage: en
   deploymentTarget:
     iOS: "26.0"
 packages:
@@ -59,7 +60,7 @@ targets:
   SidekickActivity:
     type: app-extension
     platform: iOS
-    sources: [Shared, LiveActivity]
+    sources: [Shared, LiveActivity, Resources/Localization]
     info:
       path: Generated/Activity-Info.plist
       properties:

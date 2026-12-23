@@ -14,9 +14,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: "跟随系统"
-        case .light: "浅色"
-        case .dark: "深色"
+        case .system: NSLocalizedString("跟随系统", comment: "")
+        case .light: NSLocalizedString("浅色", comment: "")
+        case .dark: NSLocalizedString("深色", comment: "")
         }
     }
 }

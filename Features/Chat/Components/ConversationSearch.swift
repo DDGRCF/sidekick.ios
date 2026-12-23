@@ -16,7 +16,7 @@ struct ConversationSearch: View {
                 .submitLabel(.search)
                 .accessibilityIdentifier("messageQuery")
             if !query.isEmpty {
-                Text(count == 0 ? "无匹配" : "\(position + 1)/\(count)")
+                Text(count == 0 ? NSLocalizedString("无匹配", comment: "") : "\(position + 1)/\(count)")
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("messageCount")

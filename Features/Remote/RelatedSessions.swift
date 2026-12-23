@@ -13,9 +13,9 @@ struct RelatedSessions: View {
         let connections = HistoryConnections(current: key, source: chat.entry.sourceKey,
                                              entries: entries + space.history)
         Section {
-            if let parent = connections.parent { row(parent, role: "上级会话") }
-            ForEach(connections.branches) { row($0, role: "分支") }
-            ForEach(connections.subtasks) { row($0, role: "子任务 · 只读") }
+            if let parent = connections.parent { row(parent, role: NSLocalizedString("上级会话", comment: "")) }
+            ForEach(connections.branches) { row($0, role: NSLocalizedString("分支", comment: "")) }
+            ForEach(connections.subtasks) { row($0, role: NSLocalizedString("子任务 · 只读", comment: "")) }
             if let failure {
                 Text(verbatim: failure).foregroundStyle(.secondary)
             } else if connections.isEmpty && !loading {
@@ -23,7 +23,7 @@ struct RelatedSessions: View {
             }
             if loading { ProgressView() }
             else if failure != nil || !page.isEmpty {
-                Button(failure == nil ? "继续查找" : "重新查找") { Task { await load() } }
+                Button(failure == nil ? NSLocalizedString("继续查找", comment: "") : NSLocalizedString("重新查找", comment: "")) { Task { await load() } }
             }
         }
         .task { await load() }

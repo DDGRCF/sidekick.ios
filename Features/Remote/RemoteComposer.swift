@@ -34,7 +34,7 @@ struct StreamingReply: View {
                     Text(verbatim: chat.options.modelID.isEmpty ? chat.entry.tool : chat.options.modelTitle)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     ProgressView().controlSize(.small)
-                    Text(value.string("status").isEmpty ? "处理中" : value.string("status"))
+                    Text(value.string("status").isEmpty ? NSLocalizedString("处理中", comment: "") : value.string("status"))
                 }.font(.footnote).foregroundStyle(.secondary)
                 if value.flag("active") {
                     if !value.string("thinking").isEmpty {
@@ -82,7 +82,7 @@ struct ChatMenu: View {
                 }
                 if (!chat.entry.terminal && space.capabilities.contains("native_pty_v1")) ||
                     (chat.entry.terminal && chat.entry.tool == "pi" && space.capabilities.contains("pi_terminal_return_v1")) {
-                    Button(chat.entry.terminal ? "切回对话" : "切到终端", systemImage: "terminal") { switching = true }
+                    Button(chat.entry.terminal ? NSLocalizedString("切回对话", comment: "") : NSLocalizedString("切到终端", comment: ""), systemImage: "terminal") { switching = true }
                         .disabled(chat.busy || chat.running || !chat.requests.isEmpty)
                 }
                 Button("工作区改动", systemImage: "point.3.connected.trianglepath.dotted") { chat.panel = .context }
@@ -96,7 +96,7 @@ struct ChatMenu: View {
                     do {
                         try library.save(chat.timeline.messages, id: space.storageKey(chat.entry, forCopy: true),
                                          title: space.displayTitle(chat.entry), station: space.station.name, tool: chat.entry.tool)
-                        confirmation = "已在本机保存 \(chat.timeline.messages.count) 条消息，不含附件文件。可在工作站页查看。"
+                        confirmation = String(format: NSLocalizedString("已在本机保存 %1$@ 条消息，不含附件文件。可在工作站页查看。", comment: ""), "\(chat.timeline.messages.count)")
                     } catch { confirmation = error.localizedDescription }
                 }
             }
@@ -154,7 +154,7 @@ struct RemoteComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let receipt = chat.receipt {
-                Label("已提交 · " + receipt.label, systemImage: "checkmark.shield.fill")
+                Label(NSLocalizedString("已提交 · ", comment: "") + receipt.label, systemImage: "checkmark.shield.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(SidekickStyle.accent)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
                     .accessibilityIdentifier("approvalReceipt")
@@ -165,7 +165,7 @@ struct RemoteComposer: View {
             }
             transferProgress
             if let issue = chat.storageError {
-                Text("草稿存储异常 · " + issue).font(.footnote).foregroundStyle(.red)
+                Text(NSLocalizedString("草稿存储异常 · ", comment: "") + issue).font(.footnote).foregroundStyle(.red)
             }
             if let error = chat.error, chat.panel == nil {
                 HStack {
@@ -187,7 +187,7 @@ struct RemoteComposer: View {
                 else { Button("重试订阅") { Task { await chat.load(chat.link) } } }
             } else if chat.entry.sessionID.isEmpty {
                 if chat.entry.relation == 1 || (!chat.entry.resumable && chat.entry.liveID.isEmpty) {
-                    Text(chat.entry.relation == 1 ? "子任务 · 只读" : "历史记录 · 只读").foregroundStyle(.secondary)
+                    Text(chat.entry.relation == 1 ? NSLocalizedString("子任务 · 只读", comment: "") : NSLocalizedString("历史记录 · 只读", comment: "")).foregroundStyle(.secondary)
                 } else {
                     Button("继续这段对话", systemImage: "arrow.turn.up.right") {
                         chat.perform { try await space.resume(chat.entry) }
@@ -202,7 +202,7 @@ struct RemoteComposer: View {
                                 .foregroundStyle(Color.orange)
                                 .frame(width: 32, height: 32)
                                 .background(Color.orange.opacity(0.12), in: .rect(cornerRadius: 10))
-                            Text(request.string("title").isEmpty ? "等待你的回复" : request.string("title"))
+                            Text(request.string("title").isEmpty ? NSLocalizedString("等待你的回复", comment: "") : request.string("title"))
                                 .font(.callout.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
                             Text("查看").font(.subheadline.weight(.semibold)).foregroundStyle(SidekickStyle.accent)
@@ -246,7 +246,7 @@ struct RemoteComposer: View {
             do {
                 let urls = try result.get()
                 guard !urls.isEmpty else { return }
-                guard urls.count <= 6 else { throw LinkError.rejected("一次最多选择 6 个附件，请分批添加。") }
+                guard urls.count <= 6 else { throw LinkError.rejected(NSLocalizedString("一次最多选择 6 个附件，请分批添加。", comment: "")) }
                 selection = AttachmentSelection(files: urls)
             } catch { chat.error = error.localizedDescription }
         }
@@ -271,7 +271,7 @@ struct RemoteComposer: View {
             HStack(spacing: 10) {
                 Image(systemName: item.uploading ? "arrow.up" : "arrow.down").font(.footnote)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.cancelled ? "正在取消…" : item.name).lineLimit(1).truncationMode(.middle)
+                    Text(item.cancelled ? NSLocalizedString("正在取消…", comment: "") : item.name).lineLimit(1).truncationMode(.middle)
                     if item.total > 0 {
                         ProgressView(value: Double(item.completed), total: Double(item.total))
                     }
@@ -292,8 +292,8 @@ struct RemoteComposer: View {
         let window = QuotaWindow.current(space.quota(for: chat), model: options.modelID, name: options.modelTitle)
             .max { $0.used < $1.used }
         let level = chat.config.string("thinking_level")
-        let usage = [options.contextPercent.map { "上下文已用 \($0)%" },
-                     window.map { "\($0.label) 剩余 \(100 - $0.used)%" }].compactMap { $0 }.joined(separator: "，")
+        let usage = [options.contextPercent.map { String(format: NSLocalizedString("上下文已用 %1$@%%", comment: ""), "\($0)") },
+                     window.map { String(format: NSLocalizedString("%1$@ 剩余 %2$@%%", comment: ""), "\($0.label)", "\(100 - $0.used)") }].compactMap { $0 }.joined(separator: "，")
         let elevated = (2...4).contains(chat.config.number("runtime_mode"))
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
@@ -320,9 +320,9 @@ struct RemoteComposer: View {
             }
         }
         .buttonStyle(ComposerModelButtonStyle())
-        .accessibilityLabel(Text(verbatim: "模型与思考设置 · " + options.modelTitle +
+        .accessibilityLabel(Text(verbatim: NSLocalizedString("模型与思考设置 · ", comment: "") + options.modelTitle +
                                  (level.isEmpty ? "" : " · " + ReasoningScale.label(level))))
-        .accessibilityValue(Text(verbatim: [chat.entry.tool, usage, elevated ? "非默认权限" : ""].filter { !$0.isEmpty }.joined(separator: "，")))
+        .accessibilityValue(Text(verbatim: [chat.entry.tool, usage, elevated ? NSLocalizedString("非默认权限", comment: "") : ""].filter { !$0.isEmpty }.joined(separator: "，")))
         .accessibilityIdentifier("modelSettings")
     }
 
@@ -333,7 +333,7 @@ struct RemoteComposer: View {
             // Keep the same field mounted while the controls move, preserving focus and IME composition.
             HStack(spacing: 4) {
                 if !expanded { attachmentMenu }
-                TextField(chat.entry.terminal ? "输入终端指令" : "发消息，或用 @ 引用文件", text: $chat.draft, axis: .vertical)
+                TextField(chat.entry.terminal ? NSLocalizedString("输入终端指令", comment: "") : NSLocalizedString("发消息，或用 @ 引用文件", comment: ""), text: $chat.draft, axis: .vertical)
                     .textInputAutocapitalization(chat.entry.terminal ? .never : .sentences)
                     .focused(editing).lineLimit(1...(expanded ? 6 : 1)).autocorrectionDisabled()
                     .accessibilityIdentifier("remoteDraft")

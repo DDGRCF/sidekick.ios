@@ -17,9 +17,9 @@ struct PairStation: View {
                     Button("扫描工作站二维码", systemImage: "qrcode.viewfinder") { scanning = true }
                 }
                 Section {
-                    SecureField("六位配对码或二维码内容", text: $payload)
+                    SecureField(NSLocalizedString("六位配对码或二维码内容", comment: ""), text: $payload)
                     if !payload.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{") {
-                        SecureField("一次性 PSK", text: $password)
+                        SecureField(NSLocalizedString("一次性 PSK", comment: ""), text: $password)
                     }
                 } footer: {
                     Text("在工作站生成配对码。一次性密钥只用于本机握手。")
@@ -31,8 +31,8 @@ struct PairStation: View {
                         submit(try Enrollment(payload: payload, password: password, origin: origin))
                         dismiss()
                     } catch RelayFailure.origin {
-                        error = "二维码中的中继与当前账号不一致。"
-                    } catch { self.error = "请检查配对码和一次性密钥，或重新扫码。" }
+                        error = NSLocalizedString("二维码中的中继与当前账号不一致。", comment: "")
+                    } catch { self.error = NSLocalizedString("请检查配对码和一次性密钥，或重新扫码。", comment: "") }
                 }.disabled(payload.isEmpty)
             }
             .navigationTitle("配对工作站").navigationBarTitleDisplayMode(.inline)
@@ -43,7 +43,7 @@ struct PairStation: View {
                 NavigationStack {
                     QRScanner { result in
                         if let result { payload = result; error = nil }
-                        else { error = "无法使用相机，请允许相机访问或手动输入。" }
+                        else { error = NSLocalizedString("无法使用相机，请允许相机访问或手动输入。", comment: "") }
                         scanning = false
                     }
                     .toolbar { Button("取消") { scanning = false } }

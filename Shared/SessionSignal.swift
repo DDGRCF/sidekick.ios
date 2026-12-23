@@ -5,13 +5,13 @@ enum SessionSignal: String, Codable, Hashable, Sendable {
 
     var label: String {
         switch self {
-        case .idle: "等待任务"
-        case .working: "正在处理"
-        case .approval: "等待审批"
-        case .question: "等待回答"
-        case .failed: "任务异常"
-        case .finished: "本轮已结束"
-        case .disconnected: "连接已断开"
+        case .idle: NSLocalizedString("等待任务", comment: "")
+        case .working: NSLocalizedString("正在处理", comment: "")
+        case .approval: NSLocalizedString("等待审批", comment: "")
+        case .question: NSLocalizedString("等待回答", comment: "")
+        case .failed: NSLocalizedString("任务异常", comment: "")
+        case .finished: NSLocalizedString("本轮已结束", comment: "")
+        case .disconnected: NSLocalizedString("连接已断开", comment: "")
         }
     }
 

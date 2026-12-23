@@ -17,21 +17,21 @@ struct LocalConversationReport {
     static var unavailableReason: String? {
         #if os(iOS)
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-test-remote-chat") { return "演示对话使用本机摘录。" }
+        if ProcessInfo.processInfo.arguments.contains("-test-remote-chat") { return NSLocalizedString("演示对话使用本机摘录。", comment: "") }
         #endif
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available:
-            return model.supportsLocale(Locale(identifier: "zh-Hans")) ? nil : "当前系统模型暂不支持简体中文。"
+            return model.supportsLocale(Locale(identifier: "zh-Hans")) ? nil : NSLocalizedString("当前系统模型暂不支持简体中文。", comment: "")
         case .unavailable(.deviceNotEligible):
-            return "当前设备不支持 Apple 设备端模型。"
+            return NSLocalizedString("当前设备不支持 Apple 设备端模型。", comment: "")
         case .unavailable(.modelNotReady):
-            return "系统正在准备模型，稍后可再尝试生成。"
+            return NSLocalizedString("系统正在准备模型，稍后可再尝试生成。", comment: "")
         default:
-            return "系统模型暂不可用，请检查 Apple 智能设置及所在地区的支持情况。"
+            return NSLocalizedString("系统模型暂不可用，请检查 Apple 智能设置及所在地区的支持情况。", comment: "")
         }
         #else
-        return "当前设备不支持 Apple 设备端模型。"
+        return NSLocalizedString("当前设备不支持 Apple 设备端模型。", comment: "")
         #endif
     }
 

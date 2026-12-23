@@ -26,7 +26,7 @@ struct SessionEntryRow: View {
                             Text(verbatim: title).font(.headline)
                             if entry.terminal || entry.sourceKey != nil {
                                 Image(systemName: symbol).font(.caption).foregroundStyle(.secondary)
-                                    .accessibilityLabel(entry.terminal ? "终端" : entry.relation == 1 ? "子任务" : "分支")
+                                    .accessibilityLabel(entry.terminal ? NSLocalizedString("终端", comment: "") : entry.relation == 1 ? NSLocalizedString("子任务", comment: "") : NSLocalizedString("分支", comment: ""))
                             }
                             SessionActivityMark(activity: activity)
                         }
@@ -54,7 +54,7 @@ struct SessionEntryRow: View {
             if relatedCount > 0, let openRelated {
                 Button(action: openRelated) { metadata(time) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("查看 \(relatedCount) 条关联会话")
+                    .accessibilityLabel(String(format: NSLocalizedString("查看 %1$@ 条关联会话", comment: ""), "\(relatedCount)"))
                     .accessibilityValue(Text(verbatim: time))
                     .accessibilityIdentifier("related-" + entry.id)
             } else if let openSummary {
@@ -76,7 +76,7 @@ struct SessionEntryRow: View {
         let folder = entry.folder ?? ""
         let description = folder.isEmpty || folder == title ? entry.displayPreview : folder
         let detail = [entry.tool, description].filter { !$0.isEmpty && $0 != title }.joined(separator: " · ")
-        return detail.isEmpty ? "暂无消息预览" : detail
+        return detail.isEmpty ? NSLocalizedString("暂无消息预览", comment: "") : detail
     }
 
     private var symbol: String {

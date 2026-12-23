@@ -31,7 +31,7 @@ struct UsageSections: View {
             let time = quota.number("updated_unix_ms")
             if time > 0 {
                 let date = Date(timeIntervalSince1970: Double(time) / 1000)
-                Text("更新于 \(date.formatted(date: .abbreviated, time: .shortened))")
+                Text(String(format: NSLocalizedString("更新于 %1$@", comment: ""), "\(date.formatted(date: .abbreviated, time: .shortened))"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -45,10 +45,10 @@ struct UsageSections: View {
                 if usage.number("max_tokens") > 0 {
                     LabeledContent("上下文 Token", value: "\(usage.number("used_tokens").formatted()) / \(usage.number("max_tokens").formatted())")
                 }
-                tokens(usage, "input_tokens", "累计输入")
-                tokens(usage, "output_tokens", "累计输出")
-                tokens(usage, "cache_read_tokens", "缓存读取")
-                tokens(usage, "cache_write_tokens", "缓存写入")
+                tokens(usage, "input_tokens", NSLocalizedString("累计输入", comment: ""))
+                tokens(usage, "output_tokens", NSLocalizedString("累计输出", comment: ""))
+                tokens(usage, "cache_read_tokens", NSLocalizedString("缓存读取", comment: ""))
+                tokens(usage, "cache_write_tokens", NSLocalizedString("缓存写入", comment: ""))
                 if usage.flag("has_cost") {
                     let cost = usage["cost_usd"] as? Double ?? 0
                     LabeledContent("累计费用", value: cost.formatted(.currency(code: "USD").precision(.fractionLength(2...6))))
@@ -83,7 +83,7 @@ private struct QuotaMeter: View {
                 }
             }
             if let reset = window.reset {
-                Text("\(reset.formatted(date: .abbreviated, time: .shortened)) 重置")
+                Text(String(format: NSLocalizedString("%1$@ 重置", comment: ""), "\(reset.formatted(date: .abbreviated, time: .shortened))"))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.accessibilityElement(children: .combine)

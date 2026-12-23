@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- 界面、实时活动和系统权限说明支持简体中文与英文，跟随系统或应用语言设置。
 - 手机上传路径统一为 `.docklet/attachments/`，不再识别旧路径。
 - 移除 Neovim 上下文、诊断及会话打开按钮，保留文件引用和 Git 差异。
 - iOS 锁屏实时活动和演示工作区同步显示 Docklet。

@@ -28,7 +28,7 @@ struct ReasoningControl: View {
                     ScrollView(.horizontal) { labels }.scrollIndicators(.hidden)
                 }
             } else if let only = scale.levels.first, only != selected {
-                Button("切换至" + ReasoningScale.label(only)) { select(only) }.disabled(locked)
+                Button(NSLocalizedString("切换至", comment: "") + ReasoningScale.label(only)) { select(only) }.disabled(locked)
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
@@ -41,7 +41,7 @@ struct ReasoningControl: View {
         let style = palette
         return HStack(spacing: 6) {
             Circle().fill(style.accent).frame(width: 6, height: 6)
-            Text(verbatim: displayed.isEmpty ? "未指定" : displayed)
+            Text(verbatim: displayed.isEmpty ? NSLocalizedString("未指定", comment: "") : displayed)
                 .font(.system(.footnote, design: .monospaced, weight: .semibold))
                 .lineLimit(1).truncationMode(.middle)
         }

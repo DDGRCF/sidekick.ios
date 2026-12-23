@@ -16,7 +16,7 @@ struct StationsView: View {
             }
             Section {
                 if account.busy || busy {
-                    ProgressView(busy ? "正在验证工作站…" : "正在刷新…")
+                    ProgressView(busy ? NSLocalizedString("正在验证工作站…", comment: "") : NSLocalizedString("正在刷新…", comment: ""))
                 }
                 ForEach(account.stations ?? []) { station in
                     let paired = account.session?.pins?[station.id] != nil
@@ -27,11 +27,11 @@ struct StationsView: View {
                             SessionIcon(symbol: "desktopcomputer", highlighted: station.online && paired)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(station.name).font(.body.weight(.semibold))
-                                Text(paired ? "已配对" : "等待配对").font(.caption).foregroundStyle(.secondary)
+                                Text(paired ? NSLocalizedString("已配对", comment: "") : NSLocalizedString("等待配对", comment: "")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Circle().fill(station.online ? Color.green : Color.secondary).frame(width: 6, height: 6)
-                            Text(!paired ? "配对" : station.online ? "在线" : "离线")
+                            Text(!paired ? NSLocalizedString("配对", comment: "") : station.online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: ""))
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                         .frame(minHeight: 56).contentShape(Rectangle())
@@ -43,7 +43,7 @@ struct StationsView: View {
             } header: {
                 let devices = account.stations ?? []
                 if !devices.isEmpty {
-                    Text("\(devices.filter { $0.online }.count) 台在线，共 \(devices.count) 台").textCase(nil)
+                    Text(String(format: NSLocalizedString("%1$@ 台在线，共 %2$@ 台", comment: ""), "\(devices.filter { $0.online }.count)", "\(devices.count)")).textCase(nil)
                 }
             } footer: {
                 Label(account.address, systemImage: "lock").font(.footnote.monospaced())

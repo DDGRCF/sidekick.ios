@@ -18,7 +18,7 @@ extension RemoteEntry {
             return String(format: "%02d:%02d", calendar.component(.hour, from: updated), calendar.component(.minute, from: updated))
         }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(updated, inSameDayAs: yesterday) { return "昨天" }
+           calendar.isDate(updated, inSameDayAs: yesterday) { return NSLocalizedString("昨天", comment: "") }
         return String(format: "%02d-%02d", calendar.component(.month, from: updated), calendar.component(.day, from: updated))
     }
 
@@ -26,12 +26,12 @@ extension RemoteEntry {
         let compact = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let excerpt = displayPreview == compact ? "" : displayPreview
         if let source, !source.isEmpty {
-            let prefix = (relation == 2 ? "派生自 " : "上级 ") + source
+            let prefix = (relation == 2 ? NSLocalizedString("派生自 ", comment: "") : NSLocalizedString("上级 ", comment: "")) + source
             return (excerpt.isEmpty ? prefix : prefix + " · " + excerpt, false)
         }
         if !excerpt.isEmpty { return (excerpt, false) }
         if let folder { return (folder, true) }
-        return ("暂无消息预览", false)
+        return (NSLocalizedString("暂无消息预览", comment: ""), false)
     }
 }
 
