@@ -11,7 +11,7 @@ struct SidekickActivity: Widget {
                     .foregroundStyle(color(context.state.phase)).frame(width: 42, height: 42)
                     .background(.white.opacity(0.09), in: .rect(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Sidekick · " + context.attributes.tool).font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Text("Docklet · " + context.attributes.tool).font(.caption).foregroundStyle(.white.opacity(0.75))
                     Text(label(context)).font(.headline)
                 }
                 Spacer()

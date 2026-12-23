@@ -64,25 +64,25 @@ struct RemoteFixtureView: View {
     func call(_ kind: String, _ body: Fields, _ response: String) async throws -> Fields {
         switch kind {
         case "list_sessions":
-            let session: Fields = ["id": "fixture", "tool": "Codex", "cwd": "/workspace/Sidekick",
+            let session: Fields = ["id": "fixture", "tool": "Codex", "cwd": "/workspace/Docklet",
                 "title": "侧栏在窄屏下的行为", "backend": 3, "activity": 3,
                 "last_reply_preview": "保留选中的会话，窗口变窄时优先显示正文。",
                 "conversation": ["id": "thread"]]
             if ProcessInfo.processInfo.arguments.contains("-test-terminal") {
-                let term: Fields = ["id": "term", "tool": "shell", "backend": 1, "cwd": "/workspace/Sidekick"]
+                let term: Fields = ["id": "term", "tool": "shell", "backend": 1, "cwd": "/workspace/Docklet"]
                 return ["sessions": [term, session]]
             }
             return ["sessions": [session]]
         case "list_history":
             let now = Int(Date().timeIntervalSince1970 * 1000)
             let history: [Fields] = [
-                ["tool": "Codex", "conversation": ["id": "sub"], "cwd": "/workspace/Sidekick",
+                ["tool": "Codex", "conversation": ["id": "sub"], "cwd": "/workspace/Docklet",
                  "parent_id": "branch", "relation": 1, "title": "检查焦点顺序",
                  "preview": "已记录键盘导航路径。", "updated_unix_ms": String(now)],
-                ["tool": "Codex", "conversation": ["id": "branch"], "cwd": "/workspace/Sidekick",
+                ["tool": "Codex", "conversation": ["id": "branch"], "cwd": "/workspace/Docklet",
                  "parent_id": "thread", "relation": 2, "title": "窄屏返回手势",
                  "preview": "查看 [分屏说明](https://example.invalid/layout)", "updated_unix_ms": String(now - 60_000)],
-                ["tool": "Codex", "conversation": ["id": "thread"], "cwd": "/workspace/Sidekick",
+                ["tool": "Codex", "conversation": ["id": "thread"], "cwd": "/workspace/Docklet",
                  "session_id": "fixture", "title": "侧栏在窄屏下的行为", "preview": "侧栏在窄屏下的行为",
                  "updated_unix_ms": String(now - 120_000)]
             ]
@@ -92,14 +92,14 @@ struct RemoteFixtureView: View {
             return ["session": ["id": "newterm", "tool": "shell", "backend": 1, "cwd": body.string("cwd")] as Fields]
         case "subscribe" where body.string("session_id") != "fixture":
             guard body["streams"] as? [Int] == [4] else { throw LinkError.invalid }
-            let data = Data("\u{1b}[32mSidekick\u{1b}[0m  终端已连接\r\n$ ".utf8)
+            let data = Data("\u{1b}[32mDocklet\u{1b}[0m  终端已连接\r\n$ ".utf8)
             dispatch(["session_id": body.string("session_id"), "event_seq": "1",
                       "pty_output": ["data": data.base64EncodedString(), "cols": 80, "rows": 24, "reset": true] as Fields])
             return [:]
         case "pty_resize", "pty_write": return [:]
         case "subscribe":
             let request: Fields = ["kind": 1, "request_id": "req", "title": "运行测试需要确认",
-                "detail": "在 Sidekick 工作区执行本地测试。", "approval_options": [
+                "detail": "在 Docklet 工作区执行本地测试。", "approval_options": [
                     ["id": "once", "label": "仅允许这次", "preview": "scripts/test-chat"],
                     ["id": "deny", "label": "拒绝"]]]
             dispatch(["session_id": "fixture", "event_seq": "1", "runtime_request": request])

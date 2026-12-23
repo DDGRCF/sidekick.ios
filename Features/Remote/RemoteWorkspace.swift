@@ -62,7 +62,7 @@ final class RemoteWorkspace: Identifiable {
         capabilities = ["desktop_preview_v5"]
         if ProcessInfo.processInfo.arguments.contains("-test-terminal") {
             capabilities.append("native_pty_v1")
-            folders = ["/workspace/Sidekick"]
+            folders = ["/workspace/Docklet"]
         }
     }
     #endif
