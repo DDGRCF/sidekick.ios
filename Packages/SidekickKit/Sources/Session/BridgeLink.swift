@@ -16,7 +16,7 @@ final class BridgeLink: ChatChannel {
     private var writer: Task<Void, Never>?
     private var queue: [Data] = []
     private var closed = false
-    var event: ((Fields) -> Void)?
+    var listeners: [String: (Fields) -> Void] = [:]
     var disconnected: (() -> Void)?
 
     init(device: DeviceSession, id: String, pin: Data, psk: Data?) throws {
@@ -143,7 +143,7 @@ final class BridgeLink: ChatChannel {
                 deadlines.removeValue(forKey: reply)?.cancel()
                 pending.removeValue(forKey: reply)?.resume(returning: json)
             } else if value.number("id") == 0, let update = value["event"] as? Fields {
-                event?(update)
+                dispatch(update)
             }
         @unknown default: throw LinkError.invalid
         }
@@ -152,6 +152,7 @@ final class BridgeLink: ChatChannel {
     func stop(reason: LinkError = .offline) {
         guard !closed else { return }
         closed = true
+        listeners.removeAll()
         reader?.cancel()
         writer?.cancel()
         heartbeat?.cancel()

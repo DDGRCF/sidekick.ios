@@ -36,6 +36,8 @@ print(device["udid"])
     ditto DerivedData/Build/Products/Release-iphoneos/Sidekick.app "$package/Payload/Sidekick.app"
     binary="$package/Payload/Sidekick.app/Sidekick"
     test "$(plutil -extract MinimumOSVersion raw "$package/Payload/Sidekick.app/Info.plist")" = "26.0"
+    test -f "$package/Payload/Sidekick.app/PlugIns/SidekickActivity.appex/SidekickActivity"
+    test "$(plutil -extract NSSupportsLiveActivities raw "$package/Payload/Sidekick.app/Info.plist")" = true
     xcrun lipo "$binary" -verify_arch arm64
     xcrun vtool -show-build "$binary" | grep -E 'platform IOS$'
     ditto -c -k --keepParent --norsrc "$package/Payload" Sidekick-unsigned.ipa

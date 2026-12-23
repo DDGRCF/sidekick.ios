@@ -42,6 +42,9 @@ struct SavedThread: Identifiable, Codable, Hashable {
         PRAGMA secure_delete = ON;
         CREATE TABLE IF NOT EXISTS drafts (id BLOB PRIMARY KEY, body BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS summaries (id BLOB PRIMARY KEY, heading BLOB NOT NULL, body BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS downloads (
+            station BLOB NOT NULL, media BLOB NOT NULL, body BLOB NOT NULL, PRIMARY KEY(station, media)
+        );
         CREATE TABLE IF NOT EXISTS copies (id BLOB PRIMARY KEY, summary BLOB NOT NULL, body BLOB NOT NULL);
         """
         guard sqlite3_exec(handle, schema, nil, nil, nil) == SQLITE_OK else {
@@ -158,6 +161,28 @@ struct SavedThread: Identifiable, Codable, Hashable {
             _ = try run("DELETE FROM copies WHERE id = ?", [Data(id.utf8)])
         }
         summaries.forget(key)
+    }
+
+    func downloads(station: String) throws -> [DownloadItem] {
+        try run("SELECT body FROM downloads WHERE station = ? ORDER BY rowid DESC", [Data(station.utf8)])
+            .map { try JSONDecoder().decode(DownloadItem.self, from: $0) }
+    }
+
+    func saveDownload(_ item: DownloadItem, station: String) throws {
+        let key = Data(station.utf8)
+        try transaction {
+            _ = try run("INSERT OR REPLACE INTO downloads VALUES (?, ?, ?)",
+                        [key, Data(item.id.utf8), JSONEncoder().encode(item)])
+            _ = try run("""
+                DELETE FROM downloads WHERE rowid IN (
+                    SELECT rowid FROM downloads WHERE station = ? ORDER BY rowid DESC LIMIT -1 OFFSET 100
+                )
+                """, [key])
+        }
+    }
+
+    func removeDownload(_ id: String, station: String) throws {
+        _ = try run("DELETE FROM downloads WHERE station = ? AND media = ?", [Data(station.utf8), Data(id.utf8)])
     }
 
     func close() {

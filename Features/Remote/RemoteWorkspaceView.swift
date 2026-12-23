@@ -4,6 +4,7 @@ struct RemoteWorkspaceView: View {
     @Bindable var space: RemoteWorkspace
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var width
     @State private var query = ""
     @State private var selectedGroup: HistoryGroup?
     @State private var creating = false
@@ -115,9 +116,23 @@ struct RemoteWorkspaceView: View {
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 410)
         } detail: {
             if let chat = space.chat {
-                ConversationView(remote: chat, space: space)
-                    .id(ObjectIdentifier(chat))
-                    .task { await chat.load(chat.link) }
+                HStack(spacing: 0) {
+                    if chat.pty == nil {
+                        ConversationView(remote: chat, space: space)
+                            .id(ObjectIdentifier(chat))
+                            .task { await chat.load(chat.link) }
+                    }
+                    let collapsed = width == .compact && space.sideTerminal != nil
+                    if space.sideTerminal != nil && !collapsed { Divider() }
+                    let terminal = space.sideTerminal ?? chat
+                    if let pipe = terminal.pty {
+                        TerminalPane(chat: terminal, space: space, pipe: pipe, side: terminal !== chat, collapsed: collapsed)
+                            .frame(width: collapsed ? 0 : nil)
+                            .opacity(collapsed ? 0 : 1)
+                            .allowsHitTesting(!collapsed)
+                            .accessibilityHidden(collapsed)
+                    }
+                }
             } else {
                 ContentUnavailableView("选择会话", systemImage: "text.bubble")
             }
@@ -130,6 +145,7 @@ struct RemoteWorkspaceView: View {
         }
         .onChange(of: phase) { _, value in
             if value != .active { space.chat?.flushDraft() }
+            else if let chat = space.chat { chat.stateChanged?(chat) }
         }
         .overlay { if phase != .active { SidekickStyle.paper.ignoresSafeArea() } }
     }
@@ -240,16 +256,17 @@ private struct NewSession: View {
         NavigationStack {
             Form {
                 Picker("工具", selection: $tool) {
-                    ForEach(space.tools, id: \.self) { name in
+                    if space.supportsPTY { Label("独立 Shell", systemImage: "terminal").tag("shell") }
+                    ForEach(space.tools.filter { $0 != "shell" }, id: \.self) { name in
                         Label { Text(verbatim: name) } icon: { AgentIcon(tool: name) }.tag(name)
                     }
                 }
-                if space.tools.isEmpty { Text("工作站上未检测到已安装的工具。") }
+                if space.tools.isEmpty && !space.supportsPTY { Text("工作站上未检测到已安装的工具。") }
                 Picker("工作区", selection: $cwd) {
                     ForEach(space.folders, id: \.self) { Text($0).tag($0) }
                 }
                 NavigationLink("浏览并添加工作区") { FolderBrowser(space: space, selected: $cwd) }
-                if space.capabilities.contains("native_pty_v1") { Toggle("终端会话", isOn: $terminal) }
+                if space.supportsPTY && tool != "shell" { Toggle("终端会话", isOn: $terminal) }
                 if let error { Text(error).foregroundStyle(.red) }
                 if busy { ProgressView() }
             }
@@ -262,7 +279,7 @@ private struct NewSession: View {
                         Task {
                             defer { busy = false }
                             do {
-                                try await space.start(tool: tool, cwd: cwd, terminal: terminal)
+                                try await space.start(tool: tool, cwd: cwd, terminal: terminal || tool == "shell")
                                 dismiss()
                             } catch { self.error = error.localizedDescription }
                         }
@@ -270,7 +287,7 @@ private struct NewSession: View {
                 }
             }
             .task {
-                tool = space.tools.first ?? ""
+                tool = space.tools.first ?? (space.supportsPTY ? "shell" : "")
                 cwd = space.folders.first ?? ""
             }
         }.interactiveDismissDisabled(busy)

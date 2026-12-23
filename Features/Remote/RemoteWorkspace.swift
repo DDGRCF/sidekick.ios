@@ -30,6 +30,21 @@ final class RemoteWorkspace: Identifiable {
     var error: String?
     var busy = false
     var chat: RemoteChat?
+    let terminalTabs = TerminalTabs()
+    private(set) var sideTerminal: RemoteChat?
+    var supportsPTY: Bool { capabilities.contains("native_pty_v1") }
+    var terminals: [RemoteEntry] { live.filter(\.terminal) }
+
+    func showTerminal(_ item: RemoteEntry?) {
+        if let item {
+            guard let link, supportsPTY, item.terminal, chat?.entry.terminal == false,
+                  sideTerminal?.entry.id != item.id else { return }
+            sideTerminal = terminalTabs.open(item, link: link)
+        } else if sideTerminal != nil {
+            terminalTabs.close()
+            sideTerminal = nil
+        }
+    }
     var scope = 0
     private var drafts: [String: String] = [:]
     private var closing = false
@@ -44,6 +59,11 @@ final class RemoteWorkspace: Identifiable {
     #if DEBUG
     func useFixture(_ fixture: any ChatChannel) {
         link = fixture
+        capabilities = ["desktop_preview_v5"]
+        if ProcessInfo.processInfo.arguments.contains("-test-terminal") {
+            capabilities.append("native_pty_v1")
+            folders = ["/workspace/Sidekick"]
+        }
     }
     #endif
 
@@ -63,7 +83,9 @@ final class RemoteWorkspace: Identifiable {
             channel.disconnected = { [weak self, weak channel] in
                 guard let self, self.link === channel else { return }
                 self.link = nil
+                self.terminalTabs.close(except: self.sideTerminal ?? self.chat)
                 self.chat?.disconnect()
+                self.sideTerminal?.disconnect()
                 self.error = LinkError.offline.localizedDescription
             }
         } catch {
@@ -81,14 +103,19 @@ final class RemoteWorkspace: Identifiable {
             guard let pin = device.pins?[station.id] else { throw LinkError.handshake }
             try await open(device: device, pin: pin, secret: nil)
             error = nil
-            if let chat, let link { await chat.load(link) }
+            if let chat, let link {
+                await chat.load(link)
+                if self.link === link { await sideTerminal?.load(link) }
+            }
             else { await refresh() }
         } catch { self.error = error.localizedDescription }
     }
 
     func close() {
         closing = true
-        chat?.leave()
+        terminalTabs.close()
+        sideTerminal = nil
+        if chat?.pty == nil { chat?.leave() }
         stopChannel?()
         if account.library == nil { summaries.reset() }
         chat = nil
@@ -121,13 +148,27 @@ final class RemoteWorkspace: Identifiable {
     }
 
     func select(_ item: RemoteEntry?) {
+        let native = supportsPTY && item?.terminal == true && link != nil
+        sideTerminal = nil
+        if !native { terminalTabs.close() }
         if let old = chat {
             drafts[old.entry.id] = old.draft
-            old.leave()
+            if old.pty == nil { old.leave() }
         }
         chat = nil
         guard let item, let link else { return }
+        if native {
+            chat = terminalTabs.open(item, link: link)
+            return
+        }
         let next = RemoteChat(entry: item, link: link)
+        if let library = account.library {
+            next.saveDownload = { [station] item in try library.saveDownload(item, station: station.id) }
+        }
+        if !item.sessionID.isEmpty && !item.terminal && account.session != nil {
+            let alerts = SessionAlerts(tool: item.tool)
+            next.stateChanged = { alerts.refresh($0) }
+        }
         if !item.sessionID.isEmpty {
             next.conversationChanged = { [weak self, weak next] id in
                 guard let self, let next, self.chat === next,
@@ -145,8 +186,10 @@ final class RemoteWorkspace: Identifiable {
     }
 
     func start(tool: String, cwd: String, resume: String = "", fork: Bool = false,
-               terminal: Bool = false) async throws {
+               terminal: Bool = false, beside: RemoteChat? = nil) async throws {
         guard let link else { throw LinkError.offline }
+        let original = chat
+        let originalSide = sideTerminal
         var fields: Fields = ["tool": tool, "cwd": cwd]
         if fork { fields["fork"] = ["conversation_id": resume] }
         else if terminal { fields["pty"] = ["cols": 80, "rows": 24] }
@@ -155,7 +198,20 @@ final class RemoteWorkspace: Identifiable {
             fields["resume_conversation_id"] = resume
         }
         let reply = try await link.call("start_session", fields, "session_started")
-        try activate(reply.object("session"))
+        guard self.link === link else { throw LinkError.offline }
+        // A late start reply must not take focus from a different tab.
+        if terminal && (chat !== original || sideTerminal !== originalSide) {
+            let row = RemoteEntry(reply.object("session"))
+            guard row.terminal, !row.sessionID.isEmpty else { throw LinkError.invalid }
+            live = [row] + live.filter { $0.id != row.id }
+            return
+        }
+        if let beside {
+            let row = RemoteEntry(reply.object("session"))
+            guard row.terminal, !row.sessionID.isEmpty else { throw LinkError.invalid }
+            live = [row] + live.filter { $0.id != row.id }
+            if chat === beside { showTerminal(row) }
+        } else { try activate(reply.object("session")) }
     }
 
     func resume(_ item: RemoteEntry) async throws {

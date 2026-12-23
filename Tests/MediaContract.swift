@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor private final class MediaChannel: ChatChannel {
-    var event: ((Fields) -> Void)?
+    var listeners: [String: (Fields) -> Void] = [:]
     var chunks = 0
     var reads = 0
     var reject = true
@@ -62,6 +62,8 @@ import Foundation
         chat.send()
         while chat.busy { await Task.yield() }
         precondition(channel.sent == original && chat.draft.isEmpty)
+        var records: [DownloadItem] = []
+        chat.saveDownload = { records.append($0) }
         chat.download("m", name: "test.png", expected: Data([0]))
         while chat.busy { await Task.yield() }
         precondition(chat.error != nil && chat.preview == nil)
@@ -69,6 +71,7 @@ import Foundation
             _ = try await chat.readMedia("m", expected: Data(), limit: 512 * 1024)
             fatalError("Automatic preview exceeded budget")
         } catch LinkError.limit {}
+        precondition(records.isEmpty)
         let inline = try await chat.readMedia("m", expected: Data(), limit: 6 * 1024 * 1024)
         precondition(inline.data == data && chat.preview == nil && !chat.busy && chat.progress == nil)
         let before = channel.reads
@@ -80,6 +83,33 @@ import Foundation
         precondition(url.lastPathComponent == "test.png" && received == data)
         chat.clearPreview()
         precondition(!FileManager.default.fileExists(atPath: url.path))
+        precondition(records.count == 1 && records[0].size == data.count && records[0].name == "test.png")
+        chat.download("m", name: "test.png", expected: records[0].hash, reload: true)
+        while chat.busy { await Task.yield() }
+        precondition(channel.reads == before + 2 && records.count == 2 && chat.preview != nil)
+        chat.clearPreview()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let existing = folder.appendingPathComponent("test.png")
+        try Data([7]).write(to: existing)
+        let batch = DownloadBatch()
+        let item = DownloadItem(id: "m", name: "../test.png", hash: inline.hash, size: data.count)
+        let large = DownloadItem(id: "large", name: "large.zip", hash: Data(), size: 49 * 1024 * 1024)
+        await batch.run([large, item], chat: chat, folder: folder)
+        precondition(batch.failed == [large] && batch.completed.count == 1 && records.count == 3)
+        let preserved = try Data(contentsOf: existing)
+        let exported = try Data(contentsOf: folder.appendingPathComponent("test (2).png"))
+        precondition(preserved == Data([7]) && exported == data)
+        precondition(DownloadItem.pending([large, item], query: "PNG", history: records).isEmpty)
+        precondition(DownloadItem.pending([large, item], query: "zip", history: records) == [large])
+        let changed = DownloadItem(id: "m", name: "test.png", hash: Data([1]), size: 1)
+        precondition(DownloadItem.pending([changed], query: "", history: records) == [changed])
+        let task = Task { await batch.run([item], chat: chat, folder: folder) }
+        task.cancel()
+        await task.value
+        precondition(batch.cancelled && batch.completed.isEmpty && records.count == 3)
+        print("Batch download filtering, cancellation, partial failure and collision passed")
         print("Media rejection, cancellation, chunked upload, explicit send and checked preview passed")
     }
 }

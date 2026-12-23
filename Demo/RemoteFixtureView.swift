@@ -17,7 +17,7 @@ struct RemoteFixtureView: View {
 }
 
 @MainActor private final class FixtureChannel: ChatChannel {
-    var event: ((Fields) -> Void)?
+    var listeners: [String: (Fields) -> Void] = [:]
     private lazy var illustration: Data = {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
@@ -68,6 +68,10 @@ struct RemoteFixtureView: View {
                 "title": "侧栏在窄屏下的行为", "backend": 3, "activity": 3,
                 "last_reply_preview": "保留选中的会话，窗口变窄时优先显示正文。",
                 "conversation": ["id": "thread"]]
+            if ProcessInfo.processInfo.arguments.contains("-test-terminal") {
+                let term: Fields = ["id": "term", "tool": "shell", "backend": 1, "cwd": "/workspace/Sidekick"]
+                return ["sessions": [term, session]]
+            }
             return ["sessions": [session]]
         case "list_history":
             let now = Int(Date().timeIntervalSince1970 * 1000)
@@ -83,12 +87,22 @@ struct RemoteFixtureView: View {
                  "updated_unix_ms": String(now - 120_000)]
             ]
             return ["entries": history]
+        case "start_session" where body.string("tool") == "shell":
+            guard body.object("pty").number("cols") == 80 else { throw LinkError.invalid }
+            return ["session": ["id": "newterm", "tool": "shell", "backend": 1, "cwd": body.string("cwd")] as Fields]
+        case "subscribe" where body.string("session_id") != "fixture":
+            guard body["streams"] as? [Int] == [4] else { throw LinkError.invalid }
+            let data = Data("\u{1b}[32mSidekick\u{1b}[0m  终端已连接\r\n$ ".utf8)
+            dispatch(["session_id": body.string("session_id"), "event_seq": "1",
+                      "pty_output": ["data": data.base64EncodedString(), "cols": 80, "rows": 24, "reset": true] as Fields])
+            return [:]
+        case "pty_resize", "pty_write": return [:]
         case "subscribe":
             let request: Fields = ["kind": 1, "request_id": "req", "title": "运行测试需要确认",
                 "detail": "在 Sidekick 工作区执行本地测试。", "approval_options": [
                     ["id": "once", "label": "仅允许这次", "preview": "scripts/test-chat"],
                     ["id": "deny", "label": "拒绝"]]]
-            event?(["session_id": "fixture", "event_seq": "1", "runtime_request": request])
+            dispatch(["session_id": "fixture", "event_seq": "1", "runtime_request": request])
             return [:]
         case "get_media":
             guard body.string("media_id") == "layout" else { throw LinkError.invalid }
@@ -118,6 +132,10 @@ struct RemoteFixtureView: View {
                     ["text": ["text": "**还需验证**\n\n- [x] 窄屏优先显示正文\n- [ ] 切换会话后恢复草稿"]]]]
             ]
             return ["messages": rows]
+        case "get_workspace_context":
+            return ["git_branch": "feature/layout",
+                    "changed_files": [["status": "M", "path": "Conversation.swift", "added": 2, "removed": 1]],
+                    "git_diff": "@@ -1 +1,2 @@\n-column = .sidebar\n+if selection != nil { column = .detail }\n+restoreDraft()"]
         case "get_session_config": return config
         case "set_session_config":
             if let id = body["model"] as? String { model = id }

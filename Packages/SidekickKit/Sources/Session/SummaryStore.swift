@@ -95,6 +95,8 @@ final class SummaryStore {
                 self.records[key] = result
                 self.titles[key] = result.title
             } catch is CancellationError {
+            } catch let issue as MLXIssue {
+                if self.runs[key]?.id == id { self.errors[key] = issue.localizedDescription }
             } catch {
                 if self.runs[key]?.id == id { self.errors[key] = "更新失败，原有记录已保留。请稍后重试。" }
             }

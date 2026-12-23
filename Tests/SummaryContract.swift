@@ -16,6 +16,21 @@ import Foundation
         precondition(SummaryInput.prepare([question], prior: nil, automatic: true) == nil)
         let input = SummaryInput.prepare(pair, prior: nil, automatic: true)!
         precondition(input.files == ["Layout.swift"] && !input.prompt.contains("私有") && !input.prompt.contains("源码"))
+        let generated = try input.mlxResult("""
+            <think>不应保存的推理</think>
+            ```json
+            {"title":"会话布局优化","progress":"窗口缩小时显示正文","status":"等待验收"}
+            ```
+            """, model: .small)
+        precondition(generated.title == "会话布局优化" && generated.engine == "MLX · Qwen3 0.6B")
+        precondition(!generated.text.contains("推理") && generated.files == ["Layout.swift"])
+        for raw in ["未完成", #"<think>{"title":"误用","progress":"推理","status":"错误"}"#,
+                    #"{"title":"会话布局","progress":"","status":"未完成"}"#] {
+            do {
+                _ = try input.mlxResult(raw, model: .medium)
+                fatalError("Invalid report accepted")
+            } catch MLXIssue.invalid {}
+        }
         let prior = input.result(title: "无关内容", progress: "已调整布局", status: "待验收")
         precondition(prior.title == question.preview && prior.generated)
         precondition(SummaryInput.prepare(pair + noise, prior: prior, automatic: true) == nil)
@@ -79,6 +94,13 @@ import Foundation
         precondition(reopened.titles["one"] == "增加深色模式" && reopened.records.isEmpty)
         precondition(reopened.title("one", fallback: "原始标题") == "增加深色模式")
         precondition(reopened.title("another", fallback: "原始标题") == "原始标题")
+        try library.saveSummary(generated, id: "mlx")
+        reopened.load("mlx")
+        precondition(reopened.records["mlx"]?.engine == generated.engine)
+        let invalidModel = SummaryStore(library: library) { _, _ in throw MLXIssue.invalid }
+        await invalidModel.refresh("mlx", messages: pair)
+        precondition(invalidModel.errors["mlx"] == MLXIssue.invalid.localizedDescription)
+        precondition(invalidModel.records["mlx"]?.title == generated.title)
         let blank = ConversationSummary(title: " \n", progress: "", status: "", files: [], covered: 0,
                                         anchor: "", updated: Date(), generated: false, awaitingReply: nil)
         try library.saveSummary(blank, id: "blank")

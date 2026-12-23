@@ -15,11 +15,15 @@ enum LinkError: LocalizedError {
 }
 
 @MainActor protocol ChatChannel: AnyObject {
-    var event: ((Fields) -> Void)? { get set }
+    var listeners: [String: (Fields) -> Void] { get set }
     func call(_ kind: String, _ body: Fields, _ response: String) async throws -> Fields
 }
 
 extension ChatChannel {
+    func listen(_ session: String, handler: ((Fields) -> Void)?) { listeners[session] = handler }
+
+    func dispatch(_ update: Fields) { listeners[update.string("session_id")]?(update) }
+
     func call(_ kind: String, _ body: Fields) async throws -> Fields {
         try await call(kind, body, "ack")
     }

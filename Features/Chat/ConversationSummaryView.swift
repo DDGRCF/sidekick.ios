@@ -1,22 +1,35 @@
 import SwiftUI
 
 struct SummaryPreferences: View {
+    private let engine = MLXSummaryEngine.shared
+    @State private var removing: MLXChoice?
     @AppStorage("summary.automatic") private var automatic = false
     @AppStorage("summary.pauseLowPower") private var pauseLowPower = true
 
     var body: some View {
         Form {
             Section {
+                Button { engine.select(nil) } label: {
+                    HStack {
+                        Label("Apple 设备端模型", systemImage: "cpu")
+                        Spacer()
+                        if engine.selected == nil { Image(systemName: "checkmark") }
+                    }
+                }.disabled(engine.generating)
                 if let reason = LocalSummaryEngine.unavailableReason {
-                    Label("本机摘录", systemImage: "text.quote")
-                    Text(reason + " 当前使用最近的有效请求和回复原文。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    Label("Apple 设备端模型", systemImage: "cpu")
-                    Text("使用系统模型在本机生成中文标题和概要。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Text(reason + " 选择此项时使用本机摘录。").font(.footnote).foregroundStyle(.secondary)
                 }
-            } header: { Text("本机处理") }
+            } header: { Text("系统引擎") }
+            Section {
+                #if targetEnvironment(simulator)
+                Text("MLX 需要在真机上运行。")
+                #else
+                ForEach(MLXChoice.allCases) { model in modelRow(model) }
+                if let error = engine.error { Text(error).font(.footnote).foregroundStyle(.red) }
+                #endif
+            } header: { Text("MLX · 本地模型") } footer: {
+                Text("从 Hugging Face 下载 4 位量化模型。安装后点选启用，再到概要页刷新。仅在本机整理对话，不更改工作站模型。退出账号后保留模型文件。")
+            }
             Section {
                 Toggle("自动更新标题和概要", isOn: $automatic)
                 Toggle("低电量模式下暂停", isOn: $pauseLowPower).disabled(!automatic)
@@ -25,6 +38,48 @@ struct SummaryPreferences: View {
             }
         }
         .navigationTitle("端侧模型").navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("删除本机模型文件？使用中的模型删除后会切回系统引擎。", isPresented: Binding(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { model in
+            Button("删除 " + model.label, role: .destructive) { engine.remove(model) }
+        }
+    }
+
+    private func modelRow(_ model: MLXChoice) -> some View {
+        let installed = engine.installed.contains(model)
+        let selected = engine.selected == model
+        return VStack(spacing: 10) {
+            HStack {
+                Button { engine.select(model) } label: {
+                    HStack {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(model.label).font(.headline)
+                            Text(ByteCountFormatter.string(fromByteCount: model.bytes, countStyle: .file) +
+                                 (selected ? " · 已启用" : installed ? " · 已安装" : ""))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .disabled(!installed || engine.generating)
+                .accessibilityIdentifier("select-" + model.id)
+                Spacer()
+                if installed {
+                    Button("删除", systemImage: "trash", role: .destructive) { removing = model }
+                        .labelStyle(.iconOnly).disabled(engine.generating)
+                } else if engine.downloading == model {
+                    Button("取消") { engine.cancelDownload() }
+                } else {
+                    Button("下载", systemImage: "arrow.down.circle") { engine.install(model) }
+                        .disabled(engine.downloading != nil).accessibilityIdentifier("download-" + model.id)
+                }
+            }.buttonStyle(.borderless)
+            if engine.downloading == model {
+                ProgressView(value: Double(engine.received), total: Double(model.bytes))
+                Text(engine.received == model.bytes ? "正在校验文件…" :
+                    ByteCountFormatter.string(fromByteCount: engine.received, countStyle: .file) + " 已下载")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 4)
     }
 }
 
@@ -106,7 +161,7 @@ struct ConversationSummaryView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(verbatim: report.title).font(.title2.bold()).accessibilityIdentifier("summaryTitle")
                             HStack(spacing: 6) {
-                                Label(report.generated ? "Apple 设备端模型" : "本机摘录",
+                                Label(report.engine ?? (report.generated ? "Apple 设备端模型" : "本机摘录"),
                                       systemImage: report.generated ? "cpu" : "text.quote")
                                 Text("·")
                                 Text(report.updated, style: .relative)

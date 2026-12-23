@@ -5,6 +5,9 @@ struct ChatTools: View {
     let chat: RemoteChat
     let space: RemoteWorkspace
     @Environment(\.dismiss) private var dismiss
+    @State private var transferTask: Task<Void, Never>?
+    @State private var contextError: String?
+    @State private var contextRevision = 0
     @State private var result: Fields = [:]
     @State private var text = ""
     @State private var target = ""
@@ -18,10 +21,10 @@ struct ChatTools: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let message = chat.error { Text(message).foregroundStyle(.red) }
+                if let message = panel == .context ? (contextError ?? chat.error) : chat.error { Text(message).foregroundStyle(.red) }
                 if panel != .config && (loading || chat.busy) { ProgressView() }
                 switch panel {
-                case .transfers: transfers
+                case .transfers: TransferList(chat: chat, space: space, worker: $transferTask)
                 case .related: RelatedSessions(chat: chat, space: space).id(chat.conversation)
                 case .commands: commands
                 case .files: files
@@ -36,16 +39,23 @@ struct ChatTools: View {
                     }
                 }
             }
+            .onDisappear { transferTask?.cancel() }
             .scrollContentBackground(.hidden)
             .background(panel == .request ? SidekickStyle.paper : SidekickStyle.sidebar)
             .navigationTitle(panel.rawValue).navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if panel == .context {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("刷新改动", systemImage: "arrow.clockwise") { contextRevision += 1 }
+                            .disabled(loading || !chat.connected)
+                    }
+                }
                 if panel == .config && (loading || chat.busy) {
                     ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("closeTools") }
             }
-            .task(id: panel == .files ? text : "") { await fetch() }
+            .task(id: panel == .files ? text : String(contextRevision)) { await fetch() }
             .confirmationDialog("更改会话权限为「\(modeName(mode))」？", isPresented: Binding(
                 get: { mode != 0 }, set: { if !$0 { mode = 0 } }), titleVisibility: .visible) {
                 Button("确认更改", role: .destructive) { update("runtime_mode", mode) }
@@ -53,33 +63,8 @@ struct ChatTools: View {
         }
     }
 
-    private var transfers: some View {
-        Section {
-            ForEach(chat.transfers) { item in
-                Button {
-                    if item.uploading { chat.draft += (chat.draft.isEmpty ? "" : "\n") + "@" + item.reference + " " }
-                    chat.panel = nil
-                    if !item.uploading { chat.download(item.reference, name: item.name, expected: item.hash) }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.uploading ? "arrow.up" : "arrow.down")
-                        VStack(alignment: .leading) {
-                            Text(item.name).lineLimit(1).truncationMode(.middle)
-                            Text(ByteCountFormatter.string(fromByteCount: Int64(item.total), countStyle: .file))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(item.uploading ? "引用" : "重新下载").font(.footnote)
-                    }
-                }.disabled(chat.busy || (item.uploading && !chat.canWrite))
-            }
-        } footer: {
-            Text("最近 30 条成功记录，离开会话后清除。重新下载需要连接工作站。")
-        }
-    }
-
     private func fetch() async {
-        chat.error = nil
+        if panel == .context { contextError = nil } else { chat.error = nil }
         loading = true
         defer { if !Task.isCancelled { loading = false } }
         do {
@@ -100,7 +85,11 @@ struct ChatTools: View {
             default: return
             }
             if !Task.isCancelled { result = value }
-        } catch { if !Task.isCancelled { chat.error = error.localizedDescription } }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if panel == .context { contextError = error.localizedDescription }
+            else { chat.error = error.localizedDescription }
+        }
     }
 
     @ViewBuilder private var commands: some View {
@@ -151,19 +140,41 @@ struct ChatTools: View {
 
     @ViewBuilder private var changes: some View {
         let files = result.rows("changed_files")
+        Section {
+            HStack(spacing: 12) {
+                AgentIcon(tool: chat.entry.tool, size: 26)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: chat.options.modelID.isEmpty ? chat.entry.tool : chat.options.modelTitle)
+                        .font(.subheadline.weight(.semibold))
+                    Text(verbatim: chat.entry.cwd).font(.caption.monospaced()).lineLimit(2)
+                        .truncationMode(.middle).foregroundStyle(.secondary)
+                }
+            }
+            if let used = chat.options.contextPercent {
+                LabeledContent("上下文", value: "\(used)%").font(.footnote.monospacedDigit())
+                ProgressView(value: Double(used), total: 100).tint(SidekickStyle.accent)
+            }
+            LabeledContent("待处理", value: String(chat.requests.count))
+            if chat.panel != .context {
+                Button("附件与传输", systemImage: "paperclip") { chat.panel = .transfers }
+            }
+        }
         Section(result.string("git_branch")) {
             ForEach(files.indices, id: \.self) { i in
                 let file = files[i]
                 Button { attach(file.string("path")) } label: {
                     HStack {
-                        Text(file.string("status"))
-                        Text(file.string("path"))
-                        Spacer()
-                        Text("+\(file.number("added")) −\(file.number("removed"))")
+                        Text(file.string("status")).foregroundStyle(.secondary)
+                        Text(verbatim: file.string("path")).lineLimit(2).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Text("+\(file.number("added"))").foregroundStyle(.green).fixedSize()
+                        Text("−\(file.number("removed"))").foregroundStyle(.red).fixedSize()
                     }.font(.footnote.monospaced())
                 }
+                .accessibilityIdentifier("changedFile-" + file.string("path"))
+                .accessibilityHint("将路径引用到草稿")
             }
-            if files.isEmpty && !loading { Text("暂无改动") }
+            if files.isEmpty && !loading && contextError == nil { Text("暂无改动") }
             if !result.string("git_diff").isEmpty {
                 CodeSnippet(filename: "git diff", code: result.string("git_diff"), query: "")
             }

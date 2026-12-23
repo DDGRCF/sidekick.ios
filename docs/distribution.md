@@ -15,6 +15,8 @@
 
 安装前确认设备已运行 iOS / iPadOS 26 或更新系统。模拟器以运行器上实际可用的系统为准，较新模拟器通过不代表已经在 26.0 真机上验证。
 
+构建通过 Swift Package Manager 获取固定版本 WebRTC 159.0.0。设备包同时包含 SidekickActivity.appex，安装时保留扩展并一同签名。移除扩展后无法显示实时活动。打包脚本会检查扩展二进制和主应用实时活动开关。
+
 ## 每台设备首次安装
 
 1. 按 [SideStore 准备指南](https://docs.sidestore.io/docs/installation/prerequisites) 在电脑安装 iLoader。Linux 还需要 `usbmuxd`，Windows 按指南安装 iTunes。在 iPad 或 iPhone 上设置锁屏密码并安装 LocalDevVPN。通过 USB 连接、解锁并信任电脑。

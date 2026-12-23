@@ -101,6 +101,16 @@ struct CodeSnippet: View {
     private var highlighted: AttributedString {
         var result = AttributedString(code)
         guard code.utf8.count < 32_768 else { return result }
+        if filename == "git diff" || filename.hasSuffix(".diff") || filename.hasSuffix(".patch") {
+            for line in code.split(separator: "\n") {
+                guard let range = Range(line.startIndex..<line.endIndex, in: result) else { continue }
+                if line.hasPrefix("@@") || line.hasPrefix("+++ ") || line.hasPrefix("--- ") {
+                    result[range].foregroundColor = .cyan
+                } else if line.hasPrefix("+") { result[range].foregroundColor = .mint }
+                else if line.hasPrefix("-") { result[range].foregroundColor = Color(red: 1, green: 0.57, blue: 0.62) }
+            }
+            return result
+        }
         let tokens = ["struct", "private", "var", "some", "enum", "case", "SELECT", "FROM",
                       "WHERE", "ORDER", "LIMIT", "AND", "DESC", "BY", "git"]
         for match in code.matches(of: /"[^"\n]*"|@?\w+/) {

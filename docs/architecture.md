@@ -24,17 +24,19 @@ RemoteChat 对实时消息和历史页按序号合并。订阅前挂接事件处
 
 ## 0.8 本地记录
 
-DeviceLibrary 使用系统 SQLite3。按中继、用户与手机登记标识划分目录，设置 iOS 完整文件保护并排除备份。聊天草稿延迟 300 毫秒写入，清空、切换会话、断线和窗口转为非活动时立即提交待写内容。终端输入和引用不写数据库。用户可保存当前加载的会话快照，列表仅读取摘要，打开时才解码消息。离线副本不参与远程游标计算。退出账号会关闭并删除对应目录，已失效的存储对象拒绝后续写入。
+DeviceLibrary 使用系统 SQLite3。下载记录表以工作站和媒体 ID 为联合主键，保存名称、大小、下载时间与 SHA-256。写入和按工作站淘汰超过 100 条的旧记录共用事务。文件原件仅用于临时预览。按中继、用户与手机登记标识划分目录，设置 iOS 完整文件保护并排除备份。聊天草稿延迟 300 毫秒写入，清空、切换会话、断线和窗口转为非活动时立即提交待写内容。终端输入和引用不写数据库。用户可保存当前加载的会话快照，列表仅读取摘要，打开时才解码消息。离线副本不参与远程游标计算。退出账号会关闭并删除对应目录，已失效的存储对象拒绝后续写入。
 
 ## 推理路径和选型
 
 **远程对话**　RemoteChat 通过 ChatChannel 发送 input，工作站上的 Agent 按自身配置调用模型，iOS 接收流式回复。ChatTools 将所选模型或档位写入 set_session_config，最终显示服务端返回的 session_config。滑杆传递 thinking_level，不调节设备的算力。切换后按当前模型的 thinking_levels 更新档位，缺省时使用 available_thinking_levels。没有可选项时不猜测能力。模型实际部署在本地还是云端取决于工作站配置。
 
-**本机单会话整理**　从 0.17 起使用 [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels) 的 SystemLanguageModel，按[可用性检查](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)核实当前设备与简体中文支持。每次整理独立创建 LanguageModelSession，使用 Generable 在一次流式响应中生成标题、进展和当前状态，不注册工具。设备不满足 [Apple 智能条件](https://support.apple.com/zh-cn/121115)时展示标明来源的本机原文摘录。已有模型结果不被降级覆盖。没有工作站简报、跨会话汇总、云端推理回退或模型下载服务。
+**本机单会话整理**　从 0.17 起使用 [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels) 的 SystemLanguageModel，按[可用性检查](https://developer.apple.com/documentation/foundationmodels/generating-content-and-performing-tasks-with-foundation-models)核实当前设备与简体中文支持。每次整理独立创建 LanguageModelSession，使用 Generable 在一次流式响应中生成标题、进展和当前状态，不注册工具。设备不满足 [Apple 智能条件](https://support.apple.com/zh-cn/121115)时展示标明来源的本机原文摘录。已有模型结果不被降级覆盖。没有工作站简报、跨会话汇总或云端推理回退。
 
 **输入与缓存**　只取当前会话最近 96 条已落定的消息，忽略催促、确认、引用行、常见日志、草稿、思考与工具载荷。正文预算 1800 字符，增量输入先放已有概要，再为最近的请求和结果留出空间。文件名只标为提及。标题和概要作为同一条 SQLite 记录写入，包含覆盖的序号、末条标识、生成时间和来源。会话列表只读取标题索引。实时与历史按设备、来源、工具和对话编号共用缓存，离线副本和本地演示各自隔离。删除副本或退出时取消相应生成并清除记录。关闭面板后在途生成可以完成。
 
-需要自选离线权重时，再验证 [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm)。使用同一批合成中文对话和代码片段，对比事实准确率、遗漏和臆造、首字与完整摘要耗时、峰值内存、耗电及热状态。至少覆盖目标 iPhone 和 iPad，区分首次加载和重复运行。未完成真机对比前，不对引擎速度和质量排名。
+真机可选 [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm) 2.30.6 和 MLX Swift 0.30.6。安装器从 Hugging Face 固定版本下载 [Qwen3 0.6B](https://huggingface.co/mlx-community/Qwen3-0.6B-4bit) 或 [1.7B](https://huggingface.co/mlx-community/Qwen3-1.7B-4bit) 的配置、分词器和权重，逐文件校验长度和 SHA-256，再从临时目录移入 Application Support 并排除备份。模型归本机所有，退出账号后保留。每轮从本地目录加载，创建独立会话，不共享对话缓存。输出必须包含可解析的标题、进展和状态。概要记录保存生成引擎，旧版本记录仍可读取。
+
+真机验收时，使用同一批合成中文对话和代码片段，对比事实准确率、遗漏和臆造、首字与完整摘要耗时、峰值内存、耗电及热状态。至少覆盖目标 iPhone 和 iPad，区分首次加载和重复运行。未完成真机对比前，不对引擎速度和质量排名。
 
 ## 技术栈
 
@@ -55,13 +57,13 @@ DeviceLibrary 使用系统 SQLite3。按中继、用户与手机登记标识划�
 
 应用入口位于 App/。后续按登录、工作站、会话列表和聊天拆分 Features/。Swift 负责 URLSession、Keychain、持久化和展示，Rust 核心只消费字节与状态事件，在 Linux 上运行互操作测试。界面通过 Session 读取数据，不直接操作套接字。
 
-长会话先测 SwiftUI 的滚动和内存表现，有瓶颈再评估 UICollectionView。Markdown 先用 AttributedString，代码高亮与终端分别评估 Tree-sitter 和 SwiftTerm。Foundation Models 仅在系统和设备支持时提供可选功能，远程会话不依赖本机模型。
+长会话先测 SwiftUI 的滚动和内存表现，有瓶颈再评估 UICollectionView。Markdown 先用 AttributedString，代码高亮评估 Tree-sitter。Foundation Models 仅在系统和设备支持时提供可选功能，远程会话不依赖本机模型。
 
 独立仓库构建不能依赖相邻目录。引入协议时从服务端固定提交复制 proto 和测试向量，记录来源提交及 SHA-256。生成文件不手改。升级时同时核对服务端设计、重新生成类型并运行互操作测试。
 
 ## V3 连接与恢复
 
-基线为 [Rust 服务端设计](https://github.com/DDGRCF/sidekick.server/blob/1a552437ea8723a6a166a9618e45e58a299691f2/docs/design-v3.md)。以下路径相对服务端仓库。
+基线为 [Rust 服务端设计](https://github.com/DDGRCF/sidekick.server/blob/8dde2827c4d40413818fe92712799e869cc7c117/docs/design-v3.md)。以下路径相对服务端仓库。
 
 1. 登录后注册本机。首次配对扫描工作站二维码，核对指纹，通过 XXpsk3 完成握手后固定对端公钥。重连使用 KK。公钥不匹配时停止连接，提示重新核实工作站。两种握手均使用 25519_ChaChaPoly_BLAKE2s，测试向量在 `fixtures/noise/interop_vectors.json`。
 2. 出站按 Frame 序列化、分块、逐块加密、WSS 发送的顺序处理。按 `src/noise/chunk.rs` 限制每块载荷 60,000 字节、单帧 8 MiB、待重组消息 64 条。
@@ -74,4 +76,16 @@ DeviceLibrary 使用系统 SQLite3。按中继、用户与手机登记标识划�
 - **工程与安装**　同一提交能在两类模拟器启动，并在真实 iPhone 或 iPad 上完成免费签名、安装和续签。记录更新后 Keychain 和本地数据是否保留。
 - **协议**　验证配对、重连、错误公钥拒绝、分块边界和 V3 Hello。用测试数据模拟事件缺口和写入中断，检查恢复后无重复消息。
 - **最小会话**　完成登录、配对、列表、历史和流式收发。测试锁屏、切网、进程被终止及 iPad 分屏。首版不依赖 APNs 或后台常驻连接。
-- **后续**　再扩展权限审批、附件、文件树和终端。未实现审批前，明确显示等待状态，不能自动同意。
+- **后续**　继续验证权限审批、附件、文件树和终端的跨设备行为。
+
+## 远程桌面与实时活动
+
+投屏 v5 使用 V3 帧 92、93 协商。工作站返回 offer，接收端只协商接收视频和可选输入通道。answer 和 poll 捎带第 0 条媒体线上的 ICE，每端最多 32 条。使用 WebRTC 159.0.0 的 Metal 接收视图，未配置外部 STUN 或 TURN，不保存媒体、信令和输入。仅共享选项页可以发起连接。
+
+实时活动只保存白名单工具名、状态、计时起点和待处理数。通知权限与实时活动分开管理。对话断开时清理本机通知并结束活动。进程重启时清理上次遗留活动。
+
+## 远程终端
+
+BridgeLink 按会话 ID 分发事件，宽屏聊天和侧边终端共用已配对的连接。终端订阅 STREAM_PTY，PTYStream 将原始字节交给 SwiftTerm 1.17.0，保留跨包的 ANSI 序列和 UTF-8 字符。键盘及应用启用的鼠标事件通过 pty_write 顺序发送，每次最多 64 KiB。断线后清空待发送输入，重连重新订阅。窗口变化合并 160 毫秒后发送 pty_resize，使用 force=false，工作站报告本地已连接时暂停请求。远程转义序列不能读写系统剪贴板或自动打开链接。
+
+同一终端面板内，TerminalTabs 为每个已打开的标签保留独立订阅和 SwiftTerm 视图。切换标签后只有当前视图接收键盘输入，其他标签收到新输出时显示圆点。iPad 分屏变窄时隐藏侧边终端，恢复宽屏后重新显示。离开终端面板、主动断开其他标签或退出工作站时释放相应订阅。网络断开后仅保留当前标签供手动重连，其他标签可从会话列表重新打开。工作站关闭 PTY 可能导致独立 Shell 中的任务结束。

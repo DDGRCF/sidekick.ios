@@ -3,23 +3,27 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,InlineMedia,ComposerToken,ProseSection,SessionOptions}.swift Tests/ChatContract.swift -o build/chat-contract
+    Packages/SidekickKit/Sources/Domain/{ChatMessage,DownloadItem,FrameFields,Timeline,InlineMedia,ComposerToken,ProseSection,SessionOptions}.swift Tests/ChatContract.swift -o build/chat-contract
 build/chat-contract
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,InlineMedia,RemoteEntry,HistoryGroup,SessionOptions}.swift \
-    Packages/SidekickKit/Sources/Session/ChatChannel.swift Features/Remote/RemoteChat.swift \
+    Packages/SidekickKit/Sources/Domain/{ChatMessage,DownloadItem,FrameFields,Timeline,InlineMedia,RemoteEntry,HistoryGroup,SessionOptions}.swift \
+    Packages/SidekickKit/Sources/Session/{ChatChannel,PTYStream}.swift Features/Remote/RemoteChat.swift \
     Tests/RemoteContract.swift -o build/remote-contract
 build/remote-contract
 for suite in Library Summary; do
     xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-        Packages/SidekickKit/Sources/Domain/{ChatMessage,ConversationSummary}.swift \
+        Packages/SidekickKit/Sources/Domain/{ChatMessage,DownloadItem,ConversationSummary,MLXReport}.swift \
         Packages/SidekickKit/Sources/Session/{SummaryStore,LocalSummaryEngine}.swift \
         Packages/SidekickKit/Sources/Store/{DeviceLibrary,PreviewFile}.swift \
         "Tests/${suite}Contract.swift" -lsqlite3 -o "build/$suite-contract"
     "build/$suite-contract"
 done
 xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/Domain/{ChatMessage,FrameFields,Timeline,InlineMedia,RemoteEntry,SessionOptions}.swift \
-    Packages/SidekickKit/Sources/{Session/ChatChannel,Store/PreviewFile}.swift \
+    Packages/SidekickKit/Sources/Domain/{ChatMessage,DownloadItem,FrameFields,Timeline,InlineMedia,RemoteEntry,SessionOptions}.swift \
+    Packages/SidekickKit/Sources/{Session/ChatChannel,Session/PTYStream,Store/PreviewFile}.swift \
     Features/Remote/{RemoteChat,RemoteMedia}.swift Tests/MediaContract.swift -o build/media-contract
 build/media-contract
+xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
+    Shared/SessionSignal.swift Packages/SidekickKit/Sources/{Domain/FrameFields,Session/ChatChannel,Session/DesktopSession}.swift \
+    Tests/DesktopContract.swift -o build/desktop-contract
+build/desktop-contract

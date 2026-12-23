@@ -62,6 +62,7 @@ struct StationsView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("账号", systemImage: "person.crop.circle") {
+                    NavigationLink { AlertPreferences() } label: { Label("任务提醒", systemImage: "bell.badge") }
                     AppearancePicker().pickerStyle(.menu)
                     NavigationLink { SummaryPreferences() } label: { Label("端侧模型", systemImage: "cpu") }
                     Divider()

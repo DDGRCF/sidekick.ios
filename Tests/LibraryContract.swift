@@ -54,6 +54,22 @@ import Foundation
         try first.saveDraft("", id: key)
         let cleared = try first.draft(key)
         precondition(cleared.isEmpty)
+        let file = DownloadItem(id: "m", name: "图.png", hash: Data([1]), size: 123, downloadedAt: Date(timeIntervalSince1970: 1))
+        try first.saveDownload(file, station: "B")
+        for index in 0...100 {
+            try first.saveDownload(DownloadItem(id: String(index), name: file.name, hash: file.hash, size: index), station: "A")
+        }
+        try first.saveDownload(DownloadItem(id: "1", name: "新文件", hash: Data([2]), size: 55), station: "A")
+        first.close()
+        let records = try first.downloads(station: "A")
+        let isolated = try second.downloads(station: "A")
+        precondition(isolated.isEmpty && records.count == 100 && records.first?.name == "新文件")
+        precondition(records[1].id == "100" && records.last?.id == "2")
+        try first.saveDownload(file, station: "A")
+        try first.removeDownload(file.id, station: "A")
+        let remaining = try first.downloads(station: "A")
+        let untouched = try first.downloads(station: "B")
+        precondition(remaining.count == 99 && !remaining.contains(file) && untouched == [file])
         try first.erase()
         precondition(!FileManager.default.fileExists(atPath: root.appendingPathComponent("first").path))
         do {

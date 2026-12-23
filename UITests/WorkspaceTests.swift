@@ -2,6 +2,86 @@ import XCTest
 
 final class WorkspaceTests: XCTestCase {
     @MainActor
+    func testTerminalTabs() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-test-remote-chat", "-test-terminal"]
+        app.launch()
+        let row = app.descendants(matching: .any)["open-live/term"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.buttons["terminalKeyboard"].waitForExistence(timeout: 5))
+        app.buttons["terminalLarger"].tap()
+        app.buttons["newTerminal"].tap()
+        let created = app.buttons["terminalTab-newterm"]
+        XCTAssertTrue(created.waitForExistence(timeout: 5))
+        XCTAssertTrue(created.isSelected)
+        let original = app.buttons["terminalTab-term"]
+        original.tap()
+        XCTAssertTrue(original.wait(for: \.isSelected, toEqual: true, timeout: 5))
+    }
+
+    @MainActor
+    func testDesktopRequiresExplicitMode() {
+        let app = XCUIApplication()
+        app.launchArguments.append("-test-remote-chat")
+        app.launch()
+        let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(app.buttons["pendingRequest"].firstMatch.waitForExistence(timeout: 12))
+        app.buttons["chatMenu"].firstMatch.tap()
+        app.buttons["openDesktop"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["desktopViewOnly"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["desktopInteract"].exists)
+        app.buttons["desktopClose"].tap()
+        XCTAssertTrue(app.buttons["pendingRequest"].firstMatch.waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testWorkspaceInspector() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append("-test-remote-chat")
+        app.launch()
+        let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(app.buttons["pendingRequest"].firstMatch.waitForExistence(timeout: 12))
+        try XCTSkipIf(app.frame.width < 768, "检查器快捷入口只在宽屏显示")
+        let inspect = app.buttons["workspaceInspector"].firstMatch
+        XCTAssertTrue(inspect.waitForExistence(timeout: 8))
+        inspect.tap()
+        let file = app.buttons["changedFile-Conversation.swift"].firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 10))
+        capture("WorkspaceInspector")
+        file.tap()
+        let draft = app.descendants(matching: .any)["remoteDraft"].firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        XCTAssertTrue((draft.value as? String)?.contains("@Conversation.swift") == true)
+    }
+
+    @MainActor
+    func testConversationAttachments() {
+        let app = XCUIApplication()
+        app.launchArguments.append("-test-remote-chat")
+        app.launch()
+        let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(app.buttons["inlinePreview"].firstMatch.waitForExistence(timeout: 15))
+        app.buttons["chatMenu"].firstMatch.tap()
+        app.buttons["openTransfers"].firstMatch.tap()
+        let file = app.buttons["attachment-layout"].firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 6))
+        let batch = app.buttons["batchDownload"].firstMatch
+        XCTAssertTrue(batch.waitForExistence(timeout: 5))
+        let search = app.textFields["transferSearch"].firstMatch
+        search.tap()
+        search.typeText("missing")
+        XCTAssertTrue(file.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(batch.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testArchiveAndRestore() {
         let app = XCUIApplication()
         openDemo(app)
@@ -112,6 +192,14 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertLessThanOrEqual(deny.frame.maxY, input.frame.minY)
         XCTAssertTrue(deny.isHittable)
         capture("Approval")
+        let expand = app.buttons["expandApprovalCommand"].firstMatch
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
+        let closePreview = app.buttons["closeApprovalCommand"].firstMatch
+        XCTAssertTrue(closePreview.waitForExistence(timeout: 5))
+        closePreview.tap()
+        XCTAssertTrue(closePreview.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(deny.exists)
         request.tap()
         XCTAssertTrue(deny.waitForNonExistence(timeout: 8))
         capture("RemoteChat")

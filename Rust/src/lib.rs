@@ -201,6 +201,25 @@ mod tests {
     }
 
     #[test]
+    fn desktop_and_terminal_frames() -> Result<(), WireFailure> {
+        for frame in [
+            json!({"version":3,"id":"3","subscribe":{"session_id":"term","streams":[4]}}),
+            json!({"version":3,"event":{"session_id":"term","event_seq":"1","pty_output":{"data":"G1szMW0=","cols":80,"rows":24,"reset":true}}}),
+            json!({"version":3,"id":"5","pty_write":{"session_id":"term","data":"Aw=="}}),
+            json!({"version":3,"id":"6","pty_resize":{"session_id":"term","cols":110,"rows":32}}),
+            json!({"version":3,"id":"7","desktop_preview":{"token":"test","action":"answer","answer":"v=0","ice":["candidate:1"]}}),
+            json!({"version":3,"reply_to":"7","desktop_preview_resp":{"state":"live","source_count":2,"remembered":true}}),
+        ] {
+            let wire = encode(&frame.to_string())?;
+            assert_eq!(
+                serde_json::from_str::<Value>(&decode(&wire)?).unwrap(),
+                frame
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn reject_wrong_identity() {
         assert!(matches!(
             pair(Some(vec![1; 32]), true),

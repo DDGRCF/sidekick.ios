@@ -10,6 +10,7 @@ struct ConversationSummary: Codable, Sendable {
     let updated: Date
     let generated: Bool
     let awaitingReply: Bool?
+    var engine: String? = nil
 
     var markdown: String {
         var sections = ["### 主题\n" + title, "### " + (generated ? "已完成进展" : "最近请求") + "\n" + progress]

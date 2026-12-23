@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import CryptoKit
 import UniformTypeIdentifiers
 
@@ -42,7 +43,7 @@ extension RemoteChat {
     }
 
     /// Visible messages may read small attachments independently of composer actions.
-    func readMedia(_ id: String, expected: Data, limit: Int, manual: Bool = false) async throws -> MediaPayload {
+    func readMedia(_ id: String, expected: Data, limit: Int, manual: Bool = false, reload: Bool = false) async throws -> MediaPayload {
         guard !id.isEmpty, limit > 0 else { throw LinkError.invalid }
         let channel = link
         while readingMedia.contains(id) || readingMedia.count >= 3 {
@@ -51,7 +52,7 @@ extension RemoteChat {
         }
         try Task.checkCancellation()
         guard connected && link === channel else { throw LinkError.offline }
-        if let cached = mediaCache.object(forKey: id as NSString), cached.data.count <= limit,
+        if !reload, let cached = mediaCache.object(forKey: id as NSString), cached.data.count <= limit,
            expected.isEmpty || cached.hash == expected { return cached }
         readingMedia.insert(id)
         defer { readingMedia.remove(id) }
@@ -93,21 +94,26 @@ extension RemoteChat {
         return original
     }
 
-    func download(_ id: String, name: String, expected: Data) {
+    static func downloadName(_ name: String, mime: String) throws -> String {
+        var filename = (name as NSString).lastPathComponent
+        guard !["", ".", "..", "/"].contains(filename), !filename.contains("\0") else { throw LinkError.invalid }
+        if (filename as NSString).pathExtension.isEmpty,
+           let suffix = UTType(mimeType: mime)?.preferredFilenameExtension {
+            filename += "." + suffix
+        }
+        return filename
+    }
+
+    func download(_ id: String, name: String, expected: Data, reload: Bool = false) {
         perform {
             self.progress = FileTransfer(name: name, uploading: false)
             defer { self.progress = nil }
-            let original = try await self.readMedia(id, expected: expected, limit: 48 * 1024 * 1024, manual: true)
+            let original = try await self.readMedia(id, expected: expected, limit: 48 * 1024 * 1024, manual: true, reload: reload)
             let bytes = original.data
             let hash = original.hash
             let mime = original.mime
             let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-            var filename = (name as NSString).lastPathComponent
-            guard !["", ".", "..", "/"].contains(filename) else { throw LinkError.invalid }
-            if (filename as NSString).pathExtension.isEmpty,
-               let suffix = UTType(mimeType: mime)?.preferredFilenameExtension {
-                filename += "." + suffix
-            }
+            let filename = try Self.downloadName(name, mime: mime)
             let file = folder.appendingPathComponent(filename)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             do {
@@ -121,8 +127,75 @@ extension RemoteChat {
                 throw error
             }
             self.clearPreview()
-            self.recordTransfer(id, hash: hash)
+            self.progress?.total = bytes.count
+            if let save = self.saveDownload {
+                do {
+                    try save(DownloadItem(id: id, name: filename, hash: hash, size: bytes.count, downloadedAt: Date()))
+                } catch { self.error = "下载成功，未能保存记录。" + error.localizedDescription }
+            } else {
+                self.recordTransfer(id, hash: hash)
+            }
             self.preview = file
         }
+    }
+}
+
+@MainActor @Observable
+final class DownloadBatch {
+    private(set) var current = ""
+    private(set) var completed: [DownloadItem] = []
+    private(set) var failed: [DownloadItem] = []
+    private(set) var issue: String?
+    private(set) var cancelled = false
+    private(set) var total = 0
+
+    func run(_ items: [DownloadItem], chat: RemoteChat, folder: URL) async {
+        guard current.isEmpty else { return }
+        completed = []
+        failed = []
+        issue = nil
+        cancelled = false
+        total = items.count
+        let channel = chat.link
+        #if os(iOS)
+        let access = folder.startAccessingSecurityScopedResource()
+        defer { if access { folder.stopAccessingSecurityScopedResource() } }
+        #endif
+        defer { current = "" }
+        for item in items {
+            guard !Task.isCancelled, chat.connected, chat.link === channel else { cancelled = true; break }
+            current = item.name
+            do {
+                let limit = 48 * 1024 * 1024
+                guard item.size <= limit else { throw LinkError.limit }
+                let payload = try await chat.readMedia(item.id, expected: item.hash, limit: limit)
+                try Task.checkCancellation()
+                let name = try RemoteChat.downloadName(item.name, mime: payload.mime)
+                let saved = try await Self.write(payload.data, name: name, folder: folder)
+                let record = DownloadItem(id: item.id, name: saved, hash: payload.hash,
+                                          size: payload.data.count, downloadedAt: Date())
+                completed.append(record)
+                do { try chat.saveDownload?(record) }
+                catch { issue = "文件已保存，下载记录写入失败。" + error.localizedDescription }
+            } catch {
+                if Task.isCancelled || !chat.connected || chat.link !== channel { cancelled = true; break }
+                failed.append(item)
+                issue = item.name + " · " + error.localizedDescription
+            }
+        }
+    }
+
+    private nonisolated static func write(_ bytes: Data, name: String, folder: URL) async throws -> String {
+        let ext = (name as NSString).pathExtension
+        let base = (name as NSString).deletingPathExtension
+        for index in 1...1000 {
+            try Task.checkCancellation()
+            let candidate = index == 1 ? name : base + " (\(index))" + (ext.isEmpty ? "" : "." + ext)
+            do {
+                try bytes.write(to: folder.appendingPathComponent(candidate), options: .withoutOverwriting)
+                return candidate
+            } catch CocoaError.fileWriteFileExists { continue }
+        }
+        throw CocoaError(.fileWriteFileExists)
     }
 }

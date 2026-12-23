@@ -107,8 +107,32 @@ Features/Remote/Components/SessionEntryRow 负责进行中、历史及关联列�
 
 SessionOptions 负责模型过滤、匹配顺序和当前模型的档位。ReasoningScale 负责顺序、落点、颜色位置和读屏值。ReasoningControl 处理手势与档位按钮，ReasoningTrack 绘制轨道和滑块。拖动预览留在视图内，ChatTools 调用 RemoteChat.changeConfiguration 核对会话和目标值。缺少上下文占用时在 700、1500、1500 毫秒间隔后最多补读三次，断开或再次切换即取消。测试同时检查模型专属档位、切换后的回退、点击标签和拖动后工作站回传的值。
 
+## 附件和下载记录
+
+TransferList 从已加载消息按时间倒序收集附件，用媒体 ID 去重。RemoteWorkspace 为在线会话和历史注入同一工作站的保存回调。RemoteMedia 在校验和临时文件写入都成功后调用它。记录写入失败时仍可预览文件。自动预览不调用保存回调。
+
+DownloadBatch 在系统目录授权期间逐项读取并校验附件，每个文件写入成功后才更新下载记录。任务由 ChatTools 持有，关闭面板取消任务。MediaContract 覆盖筛选、内容变化、部分失败、同名文件和取消。
+
+## 审批回执与检查器
+
+InlineApproval 按原始选项 ID 回传决定。RemoteChat 在收到确认且连接代次仍匹配时更新回执。RemoteComposer 负责回执显示和触觉反馈。ConversationView 的宽屏检查器与窄屏菜单复用 ChatTools 的工作区改动页面。模拟会话提供固定的文件改动，可检查引用路径和审批预览。
+
+## 投屏和系统提醒
+
+DesktopSession 独占本次授权的随机 token，借用当前 ChatChannel 发送信令。DesktopPeer 负责 WebRTC Objective-C 回调、Metal 画面、输入通道与释放。输入前核对 input-N 的能力位，禁止重放。DesktopContract 使用替身验证请求、权限、ICE、切屏和清理。真机分别测只读、控制、拒绝、切后台和关闭后停止采集。
+
+Shared/SessionSignal.swift 在主程序和 SidekickActivity 中共用，Widget 扩展不链接通信核心。SessionAlerts 每个在线对话一份，切换或离开时结束。测试真实通知需打开系统授权，分别验证前台、锁屏、灵动岛、终止和重启。确认通知无正文及命令。
+
+## MLX 离线概要
+
+MLXChoice 固定下载清单，MLXFiles 负责安装。MLXSummaryEngine 负责单次推理、下载状态与选择持久化，失去前台时取消推理。SummaryInput.mlxResult 丢弃思考片段、校验 JSON 并复用标题校验。SummaryContract 在无 GPU 环境覆盖结果解析、错误保留与来源恢复。真机另测取消下载、切换模型、断网推理、切后台和删除。
+
 ## 提交前验证
 
 1. 界面变更覆盖 iPhone 和 iPad，检查紧凑宽度、分屏、动态字体与深浅色。测试使用稳定的 accessibilityIdentifier，不依赖翻译文本或固定睡眠。
 2. 状态变化用 Swift 命令行测试配合可控的服务替身验证成功、取消、失败和重试。存储变更验证迁移、事务回滚与账号隔离。Rust 模块建立后运行 cargo fmt --check、cargo clippy 和 cargo test。
 3. 构建入口和实际可用命令见 [README](../README.md)。模拟器、未签名 IPA、真机自签分别记录结果。行为或结构变化同步更新本文、相关设计文档与 CHANGELOG。
+
+## 终端验证
+
+运行 `scripts/test-chat` 检查分包输出、顺序输入、尺寸同步和重连隔离。Xcode 中运行 `WorkspaceTests/testTerminalTabs` 检查离线终端切换。真机连接支持原始 PTY 的工作站后，从「新建会话」选择「独立 Shell」。用 Vim 检查方向键、中文输入和 Esc，用 htop 检查旋转与双指缩放后的重绘。iPad 宽屏从聊天菜单打开「并排终端」，检查切换标签或收起终端后聊天仍可接收回复。

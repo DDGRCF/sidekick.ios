@@ -101,6 +101,11 @@ struct ChatContract {
         let blocks = received.displayBlocks(for: received.messages[1])
         precondition(blocks.map(\.markdown) == ["前文","图.png","后文\n[普通](图.png)"])
         precondition(received.messages[1].markdown.contains("![图]"))
+        let second: Fields = ["media_id": "two", "filename": "图.png", "size_bytes": "16", "sha256_plain": "AQID"]
+        received.merge([["seq": 3, "id": "another", "role": 2, "parts": [["media": second]]]], conversation: "a")
+        let mediaCatalog = DownloadItem.attachments(in: received.messages) { received.attachments[$0]?.size ?? 0 }
+        precondition(mediaCatalog.map(\.id) == ["two", "one"] && mediaCatalog[0].hash == Data([1,2,3]))
+        precondition(mediaCatalog[0].size == 16 && mediaCatalog[1].size == 128)
         received.reset()
         precondition(received.attachments.isEmpty)
         var timeline = Timeline()

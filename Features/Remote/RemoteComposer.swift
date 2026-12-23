@@ -30,6 +30,9 @@ struct StreamingReply: View {
         if chat.running && !chat.closed {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
+                    AgentIcon(tool: chat.entry.tool, size: 22)
+                    Text(verbatim: chat.options.modelID.isEmpty ? chat.entry.tool : chat.options.modelTitle)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     ProgressView().controlSize(.small)
                     Text(value.string("status").isEmpty ? "处理中" : value.string("status"))
                 }.font(.footnote).foregroundStyle(.secondary)
@@ -51,11 +54,28 @@ struct ChatMenu: View {
     @State private var confirmation: String?
     @State private var stopping = false
     @State private var switching = false
+    @State private var desktop = false
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         Menu("会话操作", systemImage: "ellipsis") {
+            if space.capabilities.contains("desktop_preview_v5") {
+                Button("远程桌面", systemImage: "display") { desktop = true }
+                    .disabled(!chat.connected)
+                    .accessibilityIdentifier("openDesktop")
+            }
             if chat.canWrite {
                 if !chat.entry.terminal {
+                    if width == .regular && space.supportsPTY {
+                        Menu("并排终端", systemImage: "rectangle.split.2x1") {
+                            Button("新建独立 Shell", systemImage: "plus") {
+                                chat.perform { try await space.start(tool: "shell", cwd: chat.entry.cwd, terminal: true, beside: chat) }
+                            }.disabled(chat.busy || chat.entry.cwd.isEmpty)
+                            ForEach(space.terminals) { item in
+                                Button(item.label) { space.showTerminal(item) }
+                            }
+                        }
+                    }
                     Button("模型与权限", systemImage: "slider.horizontal.3") { chat.panel = .config }
                     Button("交接会话", systemImage: "arrow.right.arrow.left") { chat.panel = .handover }
                     Button("压缩上下文", systemImage: "arrow.down.right.and.arrow.up.left") { chat.panel = .compact }
@@ -67,9 +87,9 @@ struct ChatMenu: View {
                 }
                 Button("工作区改动", systemImage: "point.3.connected.trianglepath.dotted") { chat.panel = .context }
             }
-            if !chat.transfers.isEmpty {
-                Button("本次传输", systemImage: "arrow.up.arrow.down") { chat.panel = .transfers }
-                    .disabled(!chat.connected)
+            if chat.pty == nil {
+                Button("附件与传输", systemImage: "paperclip") { chat.panel = .transfers }
+                    .accessibilityIdentifier("openTransfers")
             }
             if let library = space.account.library, !chat.timeline.messages.isEmpty {
                 Button("保存离线副本", systemImage: "tray.and.arrow.down") {
@@ -100,6 +120,8 @@ struct ChatMenu: View {
                 Button("结束会话", systemImage: "stop.circle", role: .destructive) { stopping = true }
             }
         }
+        .accessibilityIdentifier("chatMenu")
+        .fullScreenCover(isPresented: $desktop) { DesktopView(chat: chat) }
         .alert("离线副本", isPresented: Binding(get: { confirmation != nil },
                set: { if !$0 { confirmation = nil } })) {
             Button("好") { confirmation = nil }
@@ -131,6 +153,16 @@ struct RemoteComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let receipt = chat.receipt {
+                Label("已提交 · " + receipt.label, systemImage: "checkmark.shield.fill")
+                    .font(.footnote.weight(.medium)).foregroundStyle(SidekickStyle.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+                    .accessibilityIdentifier("approvalReceipt")
+                    .task(id: receipt.id) {
+                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                        if chat.receipt?.id == receipt.id { chat.receipt = nil }
+                    }
+            }
             transferProgress
             if let issue = chat.storageError {
                 Text("草稿存储异常 · " + issue).font(.footnote).foregroundStyle(.red)
@@ -202,6 +234,7 @@ struct RemoteComposer: View {
                 input
             }
         }
+        .sensoryFeedback(.success, trigger: chat.receipt?.id) { _, new in new != nil }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .frame(maxWidth: SidekickStyle.readingWidth).frame(maxWidth: .infinity)
         .background(SidekickStyle.paper)
@@ -317,6 +350,18 @@ struct RemoteComposer: View {
                         Text("终端").font(.footnote).foregroundStyle(.secondary)
                     } else if !chat.config.isEmpty {
                         modelButton
+                        Button { chat.panel = .config } label: {
+                            HStack(spacing: 5) {
+                                Text(verbatim: chat.options.modelTitle)
+                                    .font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                                let level = chat.config.string("thinking_level")
+                                if !level.isEmpty {
+                                    Text(verbatim: ReasoningScale.label(level))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityHidden(true)
                     }
                     Spacer(minLength: 0)
                     sendButton
@@ -354,8 +399,11 @@ struct RemoteComposer: View {
             let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             Button { chat.send() } label: {
                 Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(SidekickStyle.paper).frame(width: 36, height: 36)
-                    .background(ready ? SidekickStyle.accent : Color.secondary.opacity(0.32), in: Circle())
+                    .foregroundStyle(ready ? Color.white : .secondary).frame(width: 36, height: 36)
+                    .background {
+                        if ready { Circle().fill(SidekickStyle.action) }
+                        else { Circle().fill(.primary.opacity(0.07)) }
+                    }
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.disabled(!ready).accessibilityLabel("发送").accessibilityIdentifier("remoteSend")
         }

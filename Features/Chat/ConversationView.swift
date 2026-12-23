@@ -9,6 +9,7 @@ struct ConversationView: View {
     let remote: RemoteChat?
     let space: RemoteWorkspace?
     @State private var follow = true
+    @State private var inspecting = false
     private var messages: [ChatMessage] { remote?.timeline.messages ?? session?.messages ?? savedMessages }
     @Environment(\.horizontalSizeClass) private var width
     @AppStorage private var quoteID: String
@@ -115,8 +116,23 @@ struct ConversationView: View {
             }
             .toolbar {
                 if let remote, let space {
+                    if width == .regular && remote.canWrite {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("工作区检查器", systemImage: "sidebar.right") { inspecting.toggle() }
+                                .accessibilityIdentifier("workspaceInspector")
+                        }
+                    }
                     ToolbarItem(placement: .primaryAction) { ChatMenu(chat: remote, space: space) }
                 }
+            }
+            .inspector(isPresented: $inspecting) {
+                if let remote, let space {
+                    ChatTools(panel: .context, chat: remote, space: space)
+                        .inspectorColumnWidth(min: 290, ideal: 340, max: 440)
+                }
+            }
+            .onChange(of: remote?.canWrite) { _, writable in
+                if writable != true { inspecting = false }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if searching {
@@ -239,10 +255,17 @@ struct ConversationView: View {
         case let .code(filename, source):
             CodeSnippet(filename: filename, code: source, query: term)
         case let .detail(title, content):
-            DisclosureGroup(title) {
+            DisclosureGroup {
                 Text(AttributedString(content).marking(term)).font(.footnote.monospaced())
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            }.font(.subheadline).foregroundStyle(.secondary)
+            } label: {
+                Label(title, systemImage: title == "思考" ? "brain" : "terminal")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            }
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                Capsule().fill(SidekickStyle.accent.opacity(0.26)).frame(width: 2)
+            }
         case let .media(id, name, hash):
             ChatAttachment(chat: remote, id: id, name: name, hash: hash)
                 .id(id)
