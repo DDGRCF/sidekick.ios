@@ -33,7 +33,7 @@ extension RemoteChat {
             offset = end
             if last {
                 let relative = reply.string("rel_path")
-                guard reply.bytes("sha256_plain") == digest, relative.hasPrefix(".sidekick/attachments/"),
+                guard reply.bytes("sha256_plain") == digest, relative.hasPrefix(".docklet/attachments/"),
                       !relative.split(separator: "/").contains(".."),
                       !relative.contains(where: { $0.isNewline }) else { throw LinkError.invalid }
                 recordTransfer(relative, hash: digest)

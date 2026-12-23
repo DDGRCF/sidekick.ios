@@ -165,7 +165,7 @@ extension Timeline {
                 var id: String?
                 if message.role == .assistant, let link = trimmed.wholeMatch(of: /!\[[^\]]*\]\((.+)\)/) {
                     id = match(String(link.1))
-                } else if message.role == .user && trimmed.hasPrefix("@.sidekick/attachments/") {
+                } else if message.role == .user && trimmed.hasPrefix("@.docklet/attachments/") {
                     id = match(String(trimmed.dropFirst()))
                 }
                 guard let id, let attachment = media[id] else { text.append(line); continue }

@@ -43,7 +43,7 @@ import Foundation
         let finished = SummaryInput.prepare(pair, prior: partial, automatic: true)
         precondition(finished?.reply == answer.preview && finished?.incremental == true)
         let paste = row(12, .user, """
-            @.sidekick/attachments/file.png
+            @.docklet/attachments/file.png
             /tmp/private/app/Debug.swift
             2026-12-18 12:00:00 INFO launched
             继续处理！

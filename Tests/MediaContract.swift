@@ -19,7 +19,7 @@ import Foundation
             chunks += 1
             digest = body.string("sha256_plain")
             return ["upload_id": body.string("upload_id"), "next_offset": String(saved.count),
-                    "committed": body.flag("eof"), "rel_path": ".sidekick/attachments/test.png",
+                    "committed": body.flag("eof"), "rel_path": ".docklet/attachments/test.png",
                     "sha256_plain": digest]
         case "get_media":
             reads += 1
@@ -57,7 +57,7 @@ import Foundation
         try await chat.transfer(data, name: "test.png")
         chat.progress = nil
         precondition(channel.chunks == 2 && channel.saved == data && channel.sent == nil)
-        precondition(chat.draft == "看这张图\n@.sidekick/attachments/test.png ")
+        precondition(chat.draft == "看这张图\n@.docklet/attachments/test.png ")
         let original = chat.draft
         chat.send()
         while chat.busy { await Task.yield() }

@@ -53,7 +53,7 @@ struct SummaryInput: Sendable {
                 "WARN ", "ERROR ", "[INFO", "[DEBUG", "[ERROR", "diff --git", "@@"].contains(where: line.hasPrefix)
             else { return nil }
             if user {
-                if line.contains("sidekick_answer_v1") || line.hasPrefix("@.sidekick/attachments/") { return nil }
+                if line.contains("sidekick_answer_v1") || line.hasPrefix("@.docklet/attachments/") { return nil }
                 if line.firstMatch(of: /^\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d/) != nil { return nil }
                 if line.firstMatch(of: /^(?:File ".+", line \d+|#\d+\s+0x|Caused by:)/) != nil { return nil }
                 if (line.contains("/") || line.contains("\\")) && !line.contains(where: \.isWhitespace),
