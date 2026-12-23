@@ -2,6 +2,22 @@ import ActivityKit
 import SwiftUI
 import UserNotifications
 
+// Only pass IDs and value types across the main actor boundary.
+enum SessionActivity {
+    private typealias Live = Activity<SessionAttributes>
+    typealias Content = ActivityContent<SessionAttributes.ContentState>
+
+    @concurrent static func update(_ id: String, content: Content) async {
+        guard !Task.isCancelled else { return }
+        await Live.activities.first { $0.id == id }?.update(content)
+    }
+
+    @concurrent static func end(_ id: String, content: Content?, immediate: Bool) async {
+        await Live.activities.first { $0.id == id }?.end(
+            content, dismissalPolicy: immediate ? .immediate : .after(Date().addingTimeInterval(12)))
+    }
+}
+
 final class AlertDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = AlertDelegate()
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -110,7 +126,7 @@ struct AlertPreferences: View {
                                     staleDate: Date().addingTimeInterval(300))
         if let activity {
             update?.cancel()
-            update = Task { if !Task.isCancelled { await activity.update(value) } }
+            update = Task { [id = activity.id] in await SessionActivity.update(id, content: value) }
         } else if UIApplication.shared.applicationState == .active {
             activity = try? Activity.request(attributes: SessionAttributes(tool: tool), content: value, pushType: nil)
         }
@@ -138,6 +154,6 @@ struct AlertPreferences: View {
         let content = phase.map {
             ActivityContent(state: SessionAttributes.ContentState(phase: $0, pending: 0, since: since), staleDate: nil)
         }
-        Task { await activity.end(content, dismissalPolicy: phase == nil ? .immediate : .after(Date().addingTimeInterval(12))) }
+        Task { [id = activity.id] in await SessionActivity.end(id, content: content, immediate: phase == nil) }
     }
 }

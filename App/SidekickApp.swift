@@ -9,9 +9,9 @@ struct SidekickApp: App {
 
     init() {
         UNUserNotificationCenter.current().delegate = AlertDelegate.shared
-        let orphaned = Activity<SessionAttributes>.activities
+        let orphaned = Activity<SessionAttributes>.activities.map(\.id)
         Task {
-            for activity in orphaned { await activity.end(nil, dismissalPolicy: .immediate) }
+            for id in orphaned { await SessionActivity.end(id, content: nil, immediate: true) }
         }
     }
 
