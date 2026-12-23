@@ -30,7 +30,7 @@
 
 ## 开发
 
-Linux 上编辑 Swift 和 project.yml，推送后查看 Actions 的构建日志和 Simulator-results。要在 macOS 复现，选择 Xcode 27.3、安装 Rust 稳定工具链、rustup 和 XcodeGen 2.49.1，确保有系统 26 或以上的 iPhone 和 iPad 模拟器，在 iOS 仓库根目录执行以下命令。
+Linux 上编辑 Swift 和 project.yml，推送后查看 Actions 的构建日志和 Simulator-results。要在 macOS 复现，真机 IPA 选择 Xcode 26.6，模拟器选择 Xcode 27.3，安装 Rust 稳定工具链、rustup 和 XcodeGen 2.49.1，确保有系统 26 或以上的 iPhone 和 iPad 模拟器，在 iOS 仓库根目录执行以下命令。
 
 ```sh
 scripts/wire iPhone
