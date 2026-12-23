@@ -64,7 +64,7 @@ struct AccountView: View {
     @ViewBuilder private var login: some View {
         VStack(spacing: 12) {
             ConnectionMark()
-            Text("Sidekick")
+            Text("Docklet")
                 .font(.system(size: 44, weight: .semibold, design: .rounded))
             Text("连接工作站，继续开发会话")
                 .font(.body).foregroundStyle(.secondary)
@@ -175,7 +175,7 @@ private struct ConnectionMark: View {
                     }
                 }
             }
-            TerminalMark(size: 76)
+            DockletMark(size: 76)
         }
         .frame(height: 152)
         .accessibilityHidden(true)

@@ -28,6 +28,7 @@ targets:
     info:
       path: Generated/App-Info.plist
       properties:
+        CFBundleDisplayName: Docklet
         NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: "与已配对的工作站直接传输共享画面和获准的键鼠输入。"
     dependencies:
@@ -62,6 +63,7 @@ targets:
     info:
       path: Generated/Activity-Info.plist
       properties:
+        CFBundleDisplayName: Docklet
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

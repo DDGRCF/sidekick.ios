@@ -61,7 +61,7 @@ struct AlertPreferences: View {
 
     init(tool: String) {
         let supported = ["codex", "claude", "pi", "opencode", "openai", "devin", "grok", "omp", "antigravity", "agy"]
-        self.tool = supported.contains(tool.lowercased()) ? tool : "Sidekick"
+        self.tool = supported.contains(tool.lowercased()) ? tool : "Docklet"
     }
 
     func refresh(_ chat: RemoteChat) {

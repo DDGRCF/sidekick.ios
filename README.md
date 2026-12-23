@@ -1,4 +1,4 @@
-# Sidekick for iPhone & iPad
+# Docklet for iPhone & iPad
 
 面向 iPhone 和 iPad 的原生远程会话客户端。通过中继连接工作站，阅读代码、发送消息、处理审批和查看工作区改动。
 
@@ -51,7 +51,7 @@ scripts/build ipa
 - [目录结构与代码范式](docs/development.md) 规定文件归属、依赖方向、状态管理及测试方式。
 - [构建与免费自签](docs/distribution.md) 说明如何在 Linux 开发、在 GitHub Actions 构建、在设备上安装。
 
-可独立检出，也可在 [sidekick.nvim](https://github.com/DDGRCF/sidekick.nvim) 中作为 `app/ios` 开发。
+可独立检出，也可在 Docklet 主仓库中作为 `ios` 开发。
 
 ```sh
 git clone git@github.com:DDGRCF/sidekick.ios.git
@@ -60,5 +60,5 @@ git clone git@github.com:DDGRCF/sidekick.ios.git
 在主仓库根目录同时检出服务端和客户端，用于核对协议。
 
 ```sh
-git submodule update --init app/server app/ios
+git submodule update --init server ios
 ```

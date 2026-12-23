@@ -198,7 +198,7 @@ struct ConversationView: View {
                 HStack(spacing: 8) {
                     if message.role == .assistant {
                         if let tool = remote?.entry.tool ?? offline?.tool { AgentIcon(tool: tool, size: 24) }
-                        else { TerminalMark(size: 24) }
+                        else { DockletMark(size: 24) }
                     }
                     Text(author(message.role)).font(.subheadline.weight(.semibold))
                     Spacer()
@@ -235,7 +235,7 @@ struct ConversationView: View {
     private func author(_ role: ChatMessage.Role) -> String {
         switch role {
         case .user: "我"
-        case .assistant: remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Sidekick" : "回复")
+        case .assistant: remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Docklet" : "回复")
         case .system: "系统"
         case .tool: "工具"
         }

@@ -62,15 +62,15 @@ struct WorkspaceView: View {
                     }
                 }
             }
-            .navigationTitle(showArchived ? "已归档" : "Sidekick")
+            .navigationTitle(showArchived ? "已归档" : "Docklet")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("退出演示", systemImage: "xmark") { dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
-                        TerminalMark(size: 21)
-                        Text(showArchived ? "已归档" : "Sidekick")
+                        DockletMark(size: 21)
+                        Text(showArchived ? "已归档" : "Docklet")
                             .font(.headline)
                     }
                 }

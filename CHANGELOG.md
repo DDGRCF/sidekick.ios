@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- iPhone 和 iPad 采用 Docklet 显示名称及浅底靛蓝图标，保留现有应用标识。
 - iPhone 和 iPad 终端标签增加后台输出提示、快捷键菜单和断开其他标签的确认操作。
 - iPhone 和 iPad 接入 SwiftTerm，支持独立 Shell、双向 PTY 字节流、终端标签、双指缩放与宽屏聊天并排显示。
 - 新增 MLX Swift 本地概要引擎，支持下载、校验、切换和删除 Qwen3 0.6B 与 1.7B 四位量化模型。

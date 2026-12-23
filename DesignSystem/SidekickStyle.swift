@@ -16,27 +16,15 @@ enum SidekickStyle {
     static let readingWidth: CGFloat = 680
 }
 
-struct TerminalMark: View {
+struct DockletMark: View {
     var size: CGFloat = 28
 
     var body: some View {
-        Canvas { context, bounds in
-            let unit = bounds.width / 32
-            context.scaleBy(x: unit, y: unit)
-            var prompt = Path()
-            prompt.move(to: CGPoint(x: 7, y: 9))
-            prompt.addLine(to: CGPoint(x: 14, y: 16))
-            prompt.addLine(to: CGPoint(x: 7, y: 23))
-            context.stroke(prompt, with: .color(.white), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            var cursor = Path()
-            cursor.move(to: CGPoint(x: 16, y: 23))
-            cursor.addLine(to: CGPoint(x: 25, y: 23))
-            context.stroke(cursor, with: .color(Color(red: 0.61, green: 0.93, blue: 0.83)),
-                           style: StrokeStyle(lineWidth: 3, lineCap: .round))
-        }
-        .frame(width: size, height: size)
-        .background(SidekickStyle.ink, in: .rect(cornerRadius: size * 0.28))
-        .accessibilityHidden(true)
+        Image("DockletMark")
+            .resizable()
+            .frame(width: size, height: size)
+            .clipShape(.rect(cornerRadius: size * 0.24))
+            .accessibilityHidden(true)
     }
 }
 

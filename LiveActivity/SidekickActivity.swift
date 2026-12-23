@@ -31,7 +31,7 @@ struct SidekickActivity: Widget {
                     HStack {
                         Text(label(context)).font(.headline)
                         Spacer()
-                        Text("Sidekick").font(.caption).foregroundStyle(.secondary)
+                        Text("Docklet").font(.caption).foregroundStyle(.secondary)
                     }.padding(.horizontal, 8)
                 }
             } compactLeading: {
