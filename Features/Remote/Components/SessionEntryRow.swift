@@ -8,7 +8,6 @@ struct SessionEntryRow: View {
     var selected = false
     var relatedCount = 0
     var openRelated: (() -> Void)?
-    var openSummary: (() -> Void)?
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .headline) private var titleHeight: CGFloat = 21
@@ -57,14 +56,6 @@ struct SessionEntryRow: View {
                     .accessibilityLabel(String(format: NSLocalizedString("查看 %1$@ 条关联会话", comment: ""), "\(relatedCount)"))
                     .accessibilityValue(Text(verbatim: time))
                     .accessibilityIdentifier("related-" + entry.id)
-            } else if let openSummary {
-                Button(action: openSummary) {
-                    Image(systemName: "text.alignleft").font(.body.weight(.medium)).foregroundStyle(.secondary)
-                        .frame(width: 48, height: 48).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("查看对话概要")
-                .accessibilityIdentifier("summary-" + entry.id)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 9)
@@ -74,7 +65,7 @@ struct SessionEntryRow: View {
 
     private var liveDetail: String {
         let folder = entry.folder ?? ""
-        let description = folder.isEmpty || folder == title ? entry.displayPreview : folder
+        let description = entry.displayPreview.isEmpty || entry.displayPreview == title ? folder : entry.displayPreview
         let detail = [entry.tool, description].filter { !$0.isEmpty && $0 != title }.joined(separator: " · ")
         return detail.isEmpty ? NSLocalizedString("暂无消息预览", comment: "") : detail
     }

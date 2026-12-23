@@ -91,17 +91,11 @@ Rust 使用 rustfmt 和 snake_case。协议库接受字节、时间与事件，�
 
 协议变更先更新固定的 proto 来源、提交号、校验值和向量，再实现 Rust 处理、Swift 映射和页面呈现。用 Linux 测试验证分块、错误密钥和断线重放，用 macOS 验证两种目标架构的链接与行为。
 
-## 单会话概要
-
-ConversationSummary 和 SummaryInput 定义缓存记录与输入裁剪规则。SummaryStore 按会话合并请求、管理取消和缓存，LocalSummaryEngine 只接收裁剪后的文字。ConversationSummaryView 负责显示流式进度、刷新与模型设置。新增入口复用相同会话键和 SummaryStore，禁止另起标题请求。SummaryContract 使用可控的生成函数验证竞态，模拟器会话样例固定走本机摘录，系统模型输出需要在启用 Apple 智能的真机验证。
-
-RemoteWorkspace 在打开时持有设备的 SummaryStore。没有设备库的调试会话使用当前窗口共用的内存实例。实时会话收到对话 ID 后同步更新列表。保存标题或读取概要前先确认对话 ID，防止把前一个对话的结果写入当前会话。
-
 ## 会话列表
 
 RemoteEntry 保存用于搜索的原始预览和用于展示的短文本。HistoryGroup 在过滤归档范围之后，按工具和对话 ID 索引已加载的会话。分组时迭代查找父节点并缓存根节点，保留首个出现的组顺序，遇到缺失父节点、置顶项或循环引用时停止。搜索结果保持平铺。HistoryConnections 合并聊天页按工具加载的历史和列表已有的记录，支持先收到上级、后收到当前记录的分页顺序。
 
-Features/Remote/Components/SessionEntryRow 负责进行中、历史及关联列表的公共展示。列表只读取已缓存的标题和关系元数据。用户打开概要时才按需加载对应正文，展开关联项本身不会触发推理。
+SessionEntryRow 使用工作站提供的标题和回复预览。没有回复时可显示工作目录。
 
 ## 模型档位
 
@@ -122,10 +116,6 @@ InlineApproval 按原始选项 ID 回传决定。RemoteChat 在收到确认且�
 DesktopSession 独占本次授权的随机 token，借用当前 ChatChannel 发送信令。DesktopPeer 负责 WebRTC Objective-C 回调、Metal 画面、输入通道与释放。输入前核对 input-N 的能力位，禁止重放。DesktopContract 使用替身验证请求、权限、ICE、切屏和清理。真机分别测只读、控制、拒绝、切后台和关闭后停止采集。
 
 Shared/SessionSignal.swift 在主程序和 SidekickActivity 中共用，Widget 扩展不链接通信核心。SessionAlerts 每个在线对话一份，切换或离开时结束。测试真实通知需打开系统授权，分别验证前台、锁屏、灵动岛、终止和重启。确认通知无正文及命令。
-
-## MLX 离线概要
-
-MLXChoice 固定下载清单，MLXFiles 负责安装。MLXSummaryEngine 负责单次推理、下载状态与选择持久化，失去前台时取消推理。SummaryInput.mlxResult 丢弃思考片段、校验 JSON 并复用标题校验。SummaryContract 在无 GPU 环境覆盖结果解析、错误保留与来源恢复。真机另测取消下载、切换模型、断网推理、切后台和删除。
 
 ## 提交前验证
 

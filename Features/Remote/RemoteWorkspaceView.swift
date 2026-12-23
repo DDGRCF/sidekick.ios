@@ -205,18 +205,16 @@ private struct WorkspaceEntry: View {
     let open: () -> Void
     let openRelated: () -> Void
     let moved: () -> Void
-    @State private var summary = false
 
     var body: some View {
         let key = space.storageKey(item)
         let pinned = stars.contains(key)
         let archived = archive.contains(key)
         let id = space.conversationID(item)
-        let quickSummary = !item.sessionID.isEmpty && !item.terminal && !id.isEmpty
         return SessionEntryRow(entry: item, title: space.displayTitle(item), source: source,
                                activity: space.activity(item, fallback: activity),
                                selected: space.chat?.entry.id == item.id, relatedCount: relatedCount,
-                               openRelated: openRelated, openSummary: quickSummary ? { summary = true } : nil,
+                               openRelated: openRelated,
                                open: open)
         .disabled(space.link == nil)
         .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
@@ -225,20 +223,11 @@ private struct WorkspaceEntry: View {
         .contextMenu {
             Button(pinned ? NSLocalizedString("取消置顶", comment: "") : NSLocalizedString("置顶", comment: ""), systemImage: "pin") { stars.toggle(key); moved() }
             if item.sessionID.isEmpty {
-                Button("对话概要", systemImage: "text.alignleft") { summary = true }
-                    .accessibilityIdentifier("historySummary")
                 Button(archived ? NSLocalizedString("恢复", comment: "") : NSLocalizedString("归档", comment: ""), systemImage: "archivebox") { archive.toggle(key); moved() }
             }
             if !id.isEmpty {
                 Button("复制对话 ID", systemImage: "doc.on.doc") { UIPasteboard.general.string = id }
             }
-        }
-        .sheet(isPresented: $summary) {
-            let summaryKey = space.summaryKey(item)
-            ConversationSummaryView(store: space.summaries, key: summaryKey, loaded: { space.loadedMessages(item) }) {
-                try await space.summaryMessages(item)
-            }
-            .id(summaryKey)
         }
     }
 }

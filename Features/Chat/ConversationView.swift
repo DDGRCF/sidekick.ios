@@ -3,8 +3,6 @@ import SwiftUI
 struct ConversationView: View {
     let session: DemoSession?
     private var offline: SavedThread?
-    private var savedStore: SummaryStore?
-    @State private var temporaryStore = SummaryStore()
     private var savedMessages: [ChatMessage] = []
     let remote: RemoteChat?
     let space: RemoteWorkspace?
@@ -33,8 +31,7 @@ struct ConversationView: View {
         _quoteID = AppStorage(wrappedValue: "", "demo.unused")
     }
 
-    init(copy: SavedThread, messages: [ChatMessage], store: SummaryStore) {
-        savedStore = store
+    init(copy: SavedThread, messages: [ChatMessage]) {
         session = nil
         remote = nil
         space = nil
@@ -49,7 +46,7 @@ struct ConversationView: View {
 
     private var navigationTitle: String {
         if let remote, let space { return space.displayTitle(remote.entry) }
-        if let offline, let savedStore { return savedStore.title("copy/" + offline.id, fallback: offline.title) }
+        if let offline { return offline.title }
         return NSLocalizedString("本地演示", comment: "")
     }
 
@@ -85,24 +82,6 @@ struct ConversationView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    if let remote, let space, !remote.entry.terminal {
-                        let key = space.summaryKey(remote.entry, conversation: remote.conversation)
-                        ConversationHeading(store: space.summaries, key: key, original: remote.entry.label,
-                                            remote: remote, messages: messages)
-                            .id(key)
-                    } else if let offline, let savedStore {
-                        ConversationHeading(store: savedStore, key: "copy/" + offline.id,
-                            original: offline.title, remote: nil, messages: messages)
-                    } else if let session {
-                        ConversationHeading(store: temporaryStore, key: "demo/" + session.id,
-                            original: NSLocalizedString("本地演示", comment: ""), remote: nil, messages: messages)
-                    } else if let remote {
-                        Text(verbatim: remote.entry.label).font(.headline)
-                    }
-                }
-            }
             .background(SidekickStyle.paper)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

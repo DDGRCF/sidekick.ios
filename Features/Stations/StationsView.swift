@@ -64,7 +64,6 @@ struct StationsView: View {
                 Menu("账号", systemImage: "person.crop.circle") {
                     NavigationLink { AlertPreferences() } label: { Label("任务提醒", systemImage: "bell.badge") }
                     AppearancePicker().pickerStyle(.menu)
-                    NavigationLink { SummaryPreferences() } label: { Label("端侧模型", systemImage: "cpu") }
                     Divider()
                     Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         confirmLogout = true

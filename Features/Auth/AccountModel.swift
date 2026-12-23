@@ -25,7 +25,6 @@ final class AccountModel {
         let key = SHA256.hash(data: Data(scope.joined(separator: "\u{0}").utf8)).map { String(format: "%02x", $0) }.joined()
         let folder = URL.applicationSupportDirectory.appending(path: "Sidekick/Devices").appending(path: key)
         library = DeviceLibrary(directory: folder)
-        _ = library?.summaries
     }
     private var restored = false
     var address = "https://117.72.202.164"

@@ -6,7 +6,6 @@ import CryptoKit
 final class RemoteWorkspace: Identifiable {
     let account: AccountModel
     let station: Station
-    let summaries: SummaryStore
     private(set) var link: (any ChatChannel)?
     private var stopChannel: (() -> Void)?
     var tools: [String] = []
@@ -53,7 +52,6 @@ final class RemoteWorkspace: Identifiable {
     init(account: AccountModel, station: Station) {
         self.account = account
         self.station = station
-        summaries = account.library?.summaries ?? SummaryStore()
     }
 
     #if DEBUG
@@ -117,7 +115,6 @@ final class RemoteWorkspace: Identifiable {
         sideTerminal = nil
         if chat?.pty == nil { chat?.leave() }
         stopChannel?()
-        if account.library == nil { summaries.reset() }
         chat = nil
         drafts.removeAll()
     }
@@ -170,6 +167,11 @@ final class RemoteWorkspace: Identifiable {
             next.stateChanged = { alerts.refresh($0) }
         }
         if !item.sessionID.isEmpty {
+            next.sessionUpdated = { [weak self, weak next] row in
+                guard let self, let next, self.chat === next,
+                      let index = self.live.firstIndex(where: { $0.id == row.id }) else { return }
+                self.live[index] = row
+            }
             next.conversationChanged = { [weak self, weak next] id in
                 guard let self, let next, self.chat === next,
                       let index = self.live.firstIndex(where: { $0.id == item.id }) else { return }
@@ -266,8 +268,8 @@ final class RemoteWorkspace: Identifiable {
     }
 
     func displayTitle(_ item: RemoteEntry) -> String {
-        guard !item.terminal else { return item.label }
-        return summaries.title(summaryKey(item), fallback: item.label)
+        guard !item.sessionID.isEmpty, chat?.entry.id == item.id else { return item.label }
+        return live.first { $0.id == item.id && $0.conversation == conversationID(item) }?.label ?? item.label
     }
 
     func activity(_ item: RemoteEntry, fallback: Int) -> Int {
@@ -285,30 +287,6 @@ final class RemoteWorkspace: Identifiable {
             return chat.conversation
         }
         return item.conversation
-    }
-
-    func summaryKey(_ item: RemoteEntry, conversation: String? = nil) -> String {
-        let id = conversation ?? conversationID(item)
-        let identity = [station.id, item.tool, id.isEmpty ? item.id : "conversation/" + id]
-        return "thread/" + Data(SHA256.hash(data: Data(identity.joined(separator: "\u{0}").utf8))).base64EncodedString()
-    }
-
-    func loadedMessages(_ item: RemoteEntry) -> [ChatMessage]? {
-        guard let chat, summaryKey(chat.entry, conversation: chat.conversation) == summaryKey(item),
-              !chat.timeline.messages.isEmpty else { return nil }
-        return chat.timeline.messages
-    }
-
-    func summaryMessages(_ item: RemoteEntry) async throws -> [ChatMessage] {
-        if let messages = loadedMessages(item) { return messages }
-        let id = conversationID(item)
-        guard let link, !id.isEmpty else { throw LinkError.offline }
-        let request: Fields = ["tool": item.tool, "conversation_id": id, "limit": 96, "before_seq": "0"]
-        let page = try await link.call("get_messages", request, "messages")
-        guard self.link === link, id == conversationID(item) else { throw CancellationError() }
-        var timeline = Timeline()
-        timeline.merge(page.rows("messages"), conversation: id)
-        return timeline.messages
     }
 
     func storageKey(_ item: RemoteEntry, forCopy: Bool = false) -> String {

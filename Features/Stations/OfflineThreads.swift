@@ -7,7 +7,7 @@ struct OfflineThreads: View {
     @State private var search = ""
 
     private func title(_ copy: SavedThread) -> String {
-        library.summaries.title("copy/" + copy.id, fallback: copy.title)
+        copy.title
     }
 
     var body: some View {
@@ -60,7 +60,7 @@ private struct OfflineReader: View {
 
     var body: some View {
         Group {
-            if let messages { ConversationView(copy: copy, messages: messages, store: library.summaries) }
+            if let messages { ConversationView(copy: copy, messages: messages) }
             else if let error { Text(error).foregroundStyle(.red) }
             else { ProgressView() }
         }

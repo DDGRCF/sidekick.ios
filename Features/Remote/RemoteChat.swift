@@ -54,6 +54,7 @@ final class RemoteChat {
             if conversation != oldValue && !conversation.isEmpty { conversationChanged?(conversation) }
         }
     }
+    @ObservationIgnored var sessionUpdated: ((RemoteEntry) -> Void)?
     @ObservationIgnored var conversationChanged: ((String) -> Void)?
     private(set) var options = SessionOptions(config: [:])
     var config: Fields { options.config }
@@ -296,6 +297,9 @@ final class RemoteChat {
             taskFailed = updated.number("activity") == 5
             let next = updated.object("conversation").string("id")
             if !next.isEmpty && next != conversation { conversation = next; recover() }
+            if updated.string("id") == entry.sessionID, !entry.sessionID.isEmpty, updated.string("tool") == entry.tool {
+                sessionUpdated?(RemoteEntry(updated))
+            }
         } else if let updated = event["config_updated"] as? Fields {
             if updated.string("session_id") == entry.sessionID {
                 let previousModel = options.modelID

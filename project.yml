@@ -7,12 +7,6 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm.git
     exactVersion: "1.17.0"
-  mlx-swift-lm:
-    url: https://github.com/ml-explore/mlx-swift-lm.git
-    exactVersion: "2.30.6"
-  mlx-swift:
-    url: https://github.com/ml-explore/mlx-swift.git
-    exactVersion: "0.30.6"
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     exactVersion: "159.0.0"
@@ -34,12 +28,6 @@ targets:
         NSLocalNetworkUsageDescription: "与已配对的工作站直接传输共享画面和获准的键鼠输入。"
     dependencies:
       - package: SwiftTerm
-      - package: mlx-swift-lm
-        product: MLXLLM
-      - package: mlx-swift-lm
-        product: MLXLMCommon
-      - package: mlx-swift
-        product: MLX
       - package: WebRTC
       - target: SidekickActivity
         embed: true

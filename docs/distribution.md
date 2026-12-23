@@ -11,7 +11,7 @@
 | 拉取请求 | 生成工程，在 iPhone 和 iPad 模拟器上验证会话导航与重启后的草稿，保存测试报告。 |
 | main 非纯 Markdown 推送或手动构建 | 并行运行两类模拟器测试，同时针对 generic/platform=iOS 构建 Release，设置 CODE_SIGNING_ALLOWED=NO。将设备版应用放入 Payload/Sidekick.app，压缩为 Sidekick-unsigned.ipa，附提交号和 SHA-256，上传到 Actions Artifacts。 |
 
-工作流使用 [xcode-27 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)，通过 DEVELOPER_DIR 选择 Xcode 27.3，记录 Xcode、Swift 与 SDK 版本。固定 XcodeGen 2.49.1 并校验下载摘要。打包前核对主程序为 iOS 真机 arm64 且最低系统为 26.0。流程不需要 Apple 账号、签名证书或设备配对文件。测试仅使用虚构会话。
+真机 IPA 使用 macOS 26 与 Xcode 26.6。模拟器工作流使用 [xcode-27 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)，通过 DEVELOPER_DIR 选择 Xcode 27.3，记录 Xcode、Swift 与 SDK 版本。固定 XcodeGen 2.49.1 并校验下载摘要。打包前核对主程序为 iOS 真机 arm64 且最低系统为 26.0。流程不需要 Apple 账号、签名证书或设备配对文件。测试仅使用虚构会话。
 
 安装前确认设备已运行 iOS / iPadOS 26 或更新系统。模拟器以运行器上实际可用的系统为准，较新模拟器通过不代表已经在 26.0 真机上验证。
 
@@ -28,7 +28,7 @@
 ## iPad 首次测试
 
 - 打开「浏览离线示例」，横屏、竖屏和缩小窗口各试一次。切换会话、展开代码、输入草稿，确认键盘不会挡住输入框，重启后草稿仍在。
-- 在「浏览离线示例」里打开任一示例，点顶部「本地演示」查看概要。打开「端侧模型设置」确认可用性。设备支持时核对生成的主题、进展与状态，设备暂不支持时核对「本机摘录」和原文，点复制检查 Markdown。这个步骤无需登录或连接工作站。
+- 验证会话标题和回复预览与工作站一致，离线副本可正常打开。
 - 按[工作站连接流程](../README.md#连接真实工作站)登录并扫码配对。在测试目录发一条消息，核对流式回复、断线重连及历史是否重复。选两个无敏感信息的小文件，逐个预览并移除其中一个。点「上传并引用」，核对草稿中只有一个路径，发送后再验证附件下载和预览。
 - 从会话菜单保存离线副本，断网后到「工作站 → 离线副本」核对内容。测试期间保持登录，退出登录会清除远程草稿和离线副本。
 - 记录 iPad 型号、系统版本、构建包内的 `commit.txt` 和复现步骤。截图时遮住账号信息、配对码和二维码。

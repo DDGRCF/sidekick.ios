@@ -28,9 +28,6 @@ struct SidekickApp: App {
                 AccountView(account: account)
                 #endif
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-                MLXSummaryEngine.shared.cancelGeneration()
-            }
             .tint(SidekickStyle.accent)
             .preferredColorScheme(appearance.scheme)
         }

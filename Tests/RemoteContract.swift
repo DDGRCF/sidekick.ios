@@ -272,11 +272,14 @@ import Foundation
         catch { fatalError("Rejected the only current model") }
         precondition(chat.options.modelID == "new" && chat.options.modelTitle == "新模型")
         var assigned: String?
+        var updatedEntry: RemoteEntry?
+        chat.sessionUpdated = { updatedEntry = $0 }
         chat.conversationChanged = { assigned = $0 }
         next.dispatch(["session_id": "other", "event_seq": "8", "updated": ["conversation": ["id": "wrong"]]])
         precondition(assigned == nil)
-        next.dispatch(["session_id": "s", "event_seq": "8", "updated": ["conversation": ["id": "replacement"]]])
+        next.dispatch(["session_id": "s", "event_seq": "8", "updated": ["id": "s", "tool": "test", "title": "原生标题", "last_reply_preview": "已修复", "conversation": ["id": "replacement"]]])
         precondition(assigned == "replacement" && chat.conversation == "replacement")
+        precondition(updatedEntry?.label == "原生标题" && updatedEntry?.displayPreview == "已修复")
         chat.leave()
         let readOnly = RemoteChat(entry: RemoteEntry(row, history: true), link: next)
         await readOnly.load(next)

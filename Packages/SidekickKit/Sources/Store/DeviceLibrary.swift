@@ -13,7 +13,6 @@ struct SavedThread: Identifiable, Codable, Hashable {
 /// A separate directory per device registration. Only a user action stores message contents.
 @MainActor final class DeviceLibrary {
     private let directory: URL
-    lazy var summaries = SummaryStore(library: self)
     private var invalidated = false
     private var database: OpaquePointer?
 
@@ -41,7 +40,7 @@ struct SavedThread: Identifiable, Codable, Hashable {
         let schema = """
         PRAGMA secure_delete = ON;
         CREATE TABLE IF NOT EXISTS drafts (id BLOB PRIMARY KEY, body BLOB NOT NULL);
-        CREATE TABLE IF NOT EXISTS summaries (id BLOB PRIMARY KEY, heading BLOB NOT NULL, body BLOB NOT NULL);
+        DROP TABLE IF EXISTS summaries;
         CREATE TABLE IF NOT EXISTS downloads (
             station BLOB NOT NULL, media BLOB NOT NULL, body BLOB NOT NULL, PRIMARY KEY(station, media)
         );
@@ -110,16 +109,7 @@ struct SavedThread: Identifiable, Codable, Hashable {
         let copy = SavedThread(id: id, title: title, station: station, savedAt: Date(), count: messages.count, tool: tool)
         let encoder = JSONEncoder()
         let values = [Data(id.utf8), try encoder.encode(copy), try encoder.encode(messages)]
-        let key = "copy/" + id
-        let previous = try summary(key)
-        let compatible = previous.map { record in messages.contains { $0.id == record.anchor } } ?? false
-        try transaction {
-            _ = try run("INSERT OR REPLACE INTO copies VALUES (?, ?, ?)", values)
-            if !compatible { _ = try run("DELETE FROM summaries WHERE id = ?", [Data(key.utf8)]) }
-        }
-        // An older snapshot can still be generating while this one is being saved.
-        if compatible { summaries.cancel(key) }
-        else { summaries.forget(key) }
+        _ = try run("INSERT OR REPLACE INTO copies VALUES (?, ?, ?)", values)
     }
 
     func list() throws -> [SavedThread] {
@@ -133,34 +123,8 @@ struct SavedThread: Identifiable, Codable, Hashable {
         return try JSONDecoder().decode([ChatMessage].self, from: body)
     }
 
-    func summaryTitles() throws -> [String: String] {
-        var titles: [String: String] = [:]
-        for row in try run("SELECT heading FROM summaries") {
-            if let pair = try? JSONDecoder().decode([String: String].self, from: row) {
-                titles.merge(pair) { _, new in new }
-            }
-        }
-        return titles
-    }
-
-    func summary(_ id: String) throws -> ConversationSummary? {
-        let row = try run("SELECT body FROM summaries WHERE id = ?", [Data(id.utf8)]).first
-        return try row.map { try JSONDecoder().decode(ConversationSummary.self, from: $0) }
-    }
-
-    func saveSummary(_ result: ConversationSummary, id: String) throws {
-        let encoder = JSONEncoder()
-        _ = try run("INSERT OR REPLACE INTO summaries VALUES (?, ?, ?)",
-                    [Data(id.utf8), encoder.encode([id: result.title]), encoder.encode(result)])
-    }
-
     func delete(_ id: String) throws {
-        let key = "copy/" + id
-        try transaction {
-            _ = try run("DELETE FROM summaries WHERE id = ?", [Data(key.utf8)])
-            _ = try run("DELETE FROM copies WHERE id = ?", [Data(id.utf8)])
-        }
-        summaries.forget(key)
+        _ = try run("DELETE FROM copies WHERE id = ?", [Data(id.utf8)])
     }
 
     func downloads(station: String) throws -> [DownloadItem] {
@@ -191,7 +155,6 @@ struct SavedThread: Identifiable, Codable, Hashable {
     }
 
     func erase() throws {
-        summaries.reset()
         close()
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)

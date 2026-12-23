@@ -156,22 +156,13 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertFalse(branch.exists)
         XCTAssertFalse(child.exists)
         XCTAssertFalse(main.frame.intersects(related.frame))
-        main.press(forDuration: 1)
-        let summarize = app.buttons["historySummary"].firstMatch
-        XCTAssertTrue(summarize.waitForExistence(timeout: 8))
-        summarize.tap()
-        XCTAssertTrue(app.staticTexts["summaryTitle"].firstMatch.waitForExistence(timeout: 15))
-        app.buttons["closeSummary"].firstMatch.tap()
-        let title = NSPredicate(format: "label CONTAINS %@", "iPad 分屏")
-        XCTAssertTrue(app.buttons.matching(identifier: "open-history/Codex/thread").matching(title)
-            .firstMatch.waitForExistence(timeout: 10))
         capture("History")
         related.tap()
         XCTAssertTrue(branch.waitForExistence(timeout: 8))
         XCTAssertTrue(child.waitForExistence(timeout: 8))
         capture("RelatedSessions")
         child.tap()
-        XCTAssertTrue(app.buttons["conversationSummary"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["searchMessages"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["remoteSend"].exists)
     }
 
@@ -214,18 +205,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(deny.waitForExistence(timeout: 10))
         deny.tap()
         XCTAssertTrue(request.waitForNonExistence(timeout: 15))
-        let overview = app.buttons["conversationSummary"].firstMatch
-        XCTAssertTrue(overview.waitForExistence(timeout: 10))
-        overview.tap()
-        let summary = app.staticTexts["summaryTitle"].firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 20))
-        capture("LocalSummary")
-        let copySummary = app.buttons["copySummary"].firstMatch
-        XCTAssertTrue(copySummary.waitForExistence(timeout: 8))
-        copySummary.tap()
-        XCTAssertEqual(copySummary.label, "已复制")
-        app.buttons["closeSummary"].firstMatch.tap()
-        if row.isHittable { XCTAssertTrue(row.label.contains("iPad 分屏")) }
+        XCTAssertFalse(app.buttons["conversationSummary"].exists)
     }
 
     @MainActor
