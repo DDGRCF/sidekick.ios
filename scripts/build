@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Hosted Xcode images may omit the Metal compiler required by MLX.
+if [[ ${GITHUB_ACTIONS:-} == true ]] && ! xcrun metal --version; then
+    xcodebuild -downloadComponent MetalToolchain
+    xcrun metal --version
+fi
 mkdir -p build
 args=(-project Sidekick.xcodeproj -scheme Sidekick -derivedDataPath "$PWD/build/DerivedData")
 case "${1:-}" in

@@ -2,8 +2,15 @@ import XCTest
 
 final class WorkspaceTests: XCTestCase {
     @MainActor
-    func testTerminalTabs() {
+    private func chineseApp() -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        return app
+    }
+
+    @MainActor
+    func testTerminalTabs() {
+        let app = chineseApp()
         app.launchArguments += ["-test-remote-chat", "-test-terminal"]
         app.launch()
         let row = app.descendants(matching: .any)["open-live/term"].firstMatch
@@ -22,7 +29,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testDesktopRequiresExplicitMode() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-remote-chat")
         app.launch()
         let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
@@ -39,7 +46,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testWorkspaceInspector() throws {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-remote-chat")
         app.launch()
         let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
@@ -61,7 +68,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testConversationAttachments() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-remote-chat")
         app.launch()
         let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
@@ -83,7 +90,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testArchiveAndRestore() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         openDemo(app)
         let row = app.descendants(matching: .any)["recovery"].firstMatch
         let scope = app.buttons["archiveScope"].firstMatch
@@ -101,7 +108,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testDraftSurvivesRelaunch() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         openDemo(app)
         let row = app.descendants(matching: .any)["layout"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 12))
@@ -134,7 +141,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testHistoryGroupsAndSharedTitle() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-remote-chat")
         app.launch()
         let history = app.buttons["sessionScope-1"].firstMatch
@@ -170,7 +177,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testRemoteChatApproval() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-remote-chat")
         app.launch()
         let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
@@ -223,7 +230,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testModelAndReasoning() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-remote-chat")
         app.launch()
         let row = app.descendants(matching: .any)["open-live/fixture"].firstMatch
@@ -296,7 +303,7 @@ final class WorkspaceTests: XCTestCase {
 
     @MainActor
     func testRejectsInsecureRelay() {
-        let app = XCUIApplication()
+        let app = chineseApp()
         app.launchArguments.append("-test-invalid-origin")
         app.launch()
         let address = app.textFields["relayAddress"]
