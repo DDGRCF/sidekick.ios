@@ -7,6 +7,7 @@ struct RigWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selection = ""
     @State private var drafts: [String: String] = [:]
+    @State private var policyByFolder: [String: String] = [:]
     @State private var soloByFolder: [String: Bool] = [:]
 
     var body: some View {
@@ -15,7 +16,8 @@ struct RigWorkspaceView: View {
                 let cwd = space.folders.contains(selection) ? selection : first
                 RigConversation(link: link, cwd: cwd, people: space.rigPeople, open: open, folders: space.folders, select: { selection = $0 },
                                 draft: Binding(get: { drafts[cwd] ?? "" }, set: { drafts[cwd] = $0 }),
-                                solo: Binding(get: { soloByFolder[cwd] ?? false }, set: { soloByFolder[cwd] = $0 }))
+                                solo: Binding(get: { soloByFolder[cwd] ?? false }, set: { soloByFolder[cwd] = $0 }),
+                                policy: Binding(get: { policyByFolder[cwd] ?? "review" }, set: { policyByFolder[cwd] = $0 }))
                     .id(cwd)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -61,6 +63,14 @@ private struct RigConversation: View {
     @State private var interrupt: Fields?
     @State private var sending = false
     @Binding var solo: Bool
+    @Binding var policy: String
+    @State private var reviewID = ""
+    private var running: Bool {
+        !data.string("tool_policy").isEmpty && !["", "idle", "stopping"].contains(data.string("phase"))
+    }
+    private var canSteer: Bool {
+        running && !writing && data.string("approval_id").isEmpty && draft.utf8.count <= 4096
+    }
     @State private var writing = false
     @State private var failure = false
     @State private var showMemory = false
@@ -76,20 +86,23 @@ private struct RigConversation: View {
     private var lines: [Fields] { data.rows("lines") }
     private var expanded: Bool { focused || !draft.isEmpty }
     private var valid: Bool {
-        idle && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.utf8.count <= 8192
+        (idle || canSteer) && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.utf8.count <= 8192
     }
     private var memory: [String] { data["memories"] as? [String] ?? [] }
 
     var body: some View {
         VStack(spacing: 6) {
             transcript
-            if failure || !data.string("notice").isEmpty {
+            if !failure && data.string("notice") == "stopped" {
+                Text("rig.turn_stopped").font(.footnote).foregroundStyle(.secondary)
+            } else if failure || !data.string("notice").isEmpty {
                 HStack {
                     Text(LocalizedStringKey(failure ? "rig.error" : "rig.model"))
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("rig.retry") { perform("state") }
                 }
             }
+            if running { controls }
             recommendations
             composer
         }
@@ -311,21 +324,67 @@ private struct RigConversation: View {
         }
     }
 
+    private var controls: some View {
+        let token = data.string("approval_id")
+        return HStack(spacing: 8) {
+            if !data.string("active_tool").isEmpty {
+                RigToolTrace(tool: data.string("active_tool"), unavailable: false)
+            }
+            Spacer()
+            if !token.isEmpty {
+                Button("rig.review_step") { reviewID = token }
+            }
+            Button("rig.stop_turn", role: .destructive) { perform("stop") }
+        }.font(.footnote).disabled(writing)
+        .sheet(isPresented: Binding(get: { !token.isEmpty && reviewID == token },
+                                    set: { if !$0 { reviewID = "" } })) {
+            VStack(alignment: .leading, spacing: 16) {
+                RigToolTrace(tool: data.string("active_tool"), unavailable: false)
+                Text("rig.approval_hint").font(.footnote).foregroundStyle(.secondary)
+                ScrollView {
+                    Text(verbatim: data.string("approval_preview")).font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    Button("rig.reject_once", role: .destructive) {
+                        reviewID = ""
+                        perform("reject", approval: token)
+                    }
+                    Spacer()
+                    Button("rig.accept_once") {
+                        reviewID = ""
+                        perform("approve", approval: token)
+                    }.buttonStyle(.borderedProminent)
+                }.disabled(writing)
+            }.padding().presentationDetents([.medium, .large])
+        }
+    }
+
     private var composer: some View {
         ZStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
-                TextField(LocalizedStringKey(solo ? "rig.send" : "rig.hint"), text: $draft, axis: .vertical)
+                TextField(LocalizedStringKey(running ? "rig.steer_hint" : (solo ? "rig.send" : "rig.hint")), text: $draft, axis: .vertical)
                     .focused($focused).lineLimit(1...(expanded ? 6 : 1)).autocorrectionDisabled()
                     .padding(.horizontal, expanded ? 12 : 48)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { focused = true }
                     .onChange(of: draft) { _, _ in showSuggestions = false }
-                if expanded {
-                    Button { solo.toggle() } label: {
-                        Label(LocalizedStringKey(solo ? "rig.solo" : "rig.auto"), systemImage: "arrow.triangle.branch")
-                            .font(.footnote.weight(.medium)).frame(minHeight: 44)
-                    }.padding(.horizontal, 48)
+                if expanded && !running {
+                    HStack(spacing: 12) {
+                        Button { solo.toggle() } label: {
+                            Label(LocalizedStringKey(solo ? "rig.solo" : "rig.auto"), systemImage: "arrow.triangle.branch")
+                        }
+                        if !solo && !data.string("tool_policy").isEmpty {
+                            Menu {
+                                Picker(selection: $policy) {
+                                    Text("rig.policy_read").tag("read")
+                                    Text("rig.policy_review").tag("review")
+                                    Text("rig.policy_edit").tag("edit")
+                                } label: { EmptyView() }
+                            } label: { Text(LocalizedStringKey("rig.policy_" + policy)) }
+                        }
+                    }.font(.footnote.weight(.medium)).frame(minHeight: 44).padding(.horizontal, 48)
                 }
             }
             HStack { bolt; Spacer(); send }
@@ -348,7 +407,7 @@ private struct RigConversation: View {
         if sending {
             ProgressView().controlSize(.small).frame(width: 44, height: 44).accessibilityLabel("rig.sending")
         } else {
-            ComposerSendButton(ready: valid) { perform("send", text: draft) }
+            ComposerSendButton(ready: valid) { perform(idle ? "send" : "steer", text: draft) }
         }
     }
 
@@ -379,22 +438,25 @@ private struct RigConversation: View {
         else { perform(action, call: call) }
     }
 
-    private func perform(_ action: String, text: String = "", call: Fields = [:]) {
+    private func perform(_ action: String, text: String = "", call: Fields = [:], approval: String = "") {
         guard !writing else { return }
         writing = true
-        sending = action == "send"
+        sending = action == "send" || action == "steer"
         failure = false
         showSuggestions = false
         revision += 1
         let request: Fields = ["cwd": cwd, "action": action, "text": text, "mode": solo ? "solo" : "auto",
-            "turn_id": action == "send" ? UUID().uuidString : call.string("turn_id"),
+            "approval_id": approval,
+            "tool_policy": action == "send" && !data.string("tool_policy").isEmpty ? policy : "",
+            "turn_id": action == "send" ? UUID().uuidString : (call.isEmpty ? data.string("turn_id") : call.string("turn_id")),
             "session_id": call.string("session_id"), "conversation_id": call.string("conversation_id")]
+        if action == "send", policy == "edit" { policy = "review" }
         Task { @MainActor in
             defer { writing = false; sending = false }
             do {
                 if action != "open" {
                     data = try await link.call("rig", request, "rig_resp")
-                    if action == "send" {
+                    if action == "send" || action == "steer" {
                         scrollRequest += 1
                         if draft == text { draft = ""; focused = false }
                     }
@@ -445,7 +507,8 @@ private struct RigToolTrace: View {
     let unavailable: Bool
 
     var body: some View {
-        let known = ["list_agents", "recall_memory", "read_conversation", "read_message", "list_artifacts", "read_artifact"]
+        let known = ["list_agents", "recall_memory", "read_conversation", "read_message", "list_artifacts", "read_artifact",
+                     "list_dir", "find", "grep", "read", "write", "edit", "git_diff", "git_status", "shell", "list_skills", "read_skill", "parallel", "send_agent", "mcp_list", "mcp_call"]
         HStack(spacing: 7) {
             Image(systemName: unavailable ? "exclamationmark.circle" : "doc.text.magnifyingglass")
             Text(LocalizedStringKey("rig.tool." + (known.contains(tool) ? tool : "other")))

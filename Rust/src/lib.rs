@@ -203,6 +203,8 @@ mod tests {
     #[test]
     fn rig_request_and_snapshot_round_trip() -> Result<(), WireFailure> {
         for frame in [
+            json!({"version":3,"id":"4","rig":{"cwd":"/test","action":"approve","turn_id":"turn-456","tool_policy":"review","approval_id":"proposal"}}),
+            json!({"version":3,"reply_to":"4","rig_resp":{"phase":"approval","tool_policy":"review","active_tool":"edit","approval_id":"proposal","approval_preview":"synthetic"}}),
             json!({"version":3,"id":"3","rig":{"cwd":"/test","action":"promote","turn_id":"turn-123","session_id":"sid","conversation_id":"conv"}}),
             json!({"version":3,"reply_to":"3","rig_resp":{"phase":"idle","suggestions":["synthetic"],"calls":[{"turn_id":"turn-123","session_id":"sid","conversation_id":"conv","status":"independent"}]}}),
         ] {
