@@ -494,6 +494,7 @@
 "rig.interrupt_confirm" = "确认中断这个 Agent 正在执行的任务？";
 "rig.progress" = "已完成 %1$d/%2$d";
 "rig.tool.list_agents" = "查询协作任务";
+"rig.tool.reflect_memory" = "综合项目记忆";
 "rig.tool.recall_memory" = "检索项目记忆";
 "rig.tool.read_conversation" = "查阅 Agent 对话";
 "rig.tool.read_message" = "展开消息详情";

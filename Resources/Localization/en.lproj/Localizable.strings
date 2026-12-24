@@ -494,6 +494,7 @@
 "rig.interrupt_confirm" = "Interrupt this agent’s current task?";
 "rig.progress" = "%1$d/%2$d completed";
 "rig.tool.list_agents" = "Check assignments";
+"rig.tool.reflect_memory" = "Review project memories";
 "rig.tool.recall_memory" = "Search project memory";
 "rig.tool.read_conversation" = "Review agent conversation";
 "rig.tool.read_message" = "Read full message";

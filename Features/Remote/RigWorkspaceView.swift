@@ -507,7 +507,7 @@ private struct RigToolTrace: View {
     let unavailable: Bool
 
     var body: some View {
-        let known = ["list_agents", "recall_memory", "read_conversation", "read_message", "list_artifacts", "read_artifact",
+        let known = ["list_agents", "recall_memory", "reflect_memory", "read_conversation", "read_message", "list_artifacts", "read_artifact",
                      "list_dir", "find", "grep", "read", "write", "edit", "git_diff", "git_status", "shell", "list_skills", "read_skill", "parallel", "send_agent", "mcp_list", "mcp_call"]
         HStack(spacing: 7) {
             Image(systemName: unavailable ? "exclamationmark.circle" : "doc.text.magnifyingglass")
