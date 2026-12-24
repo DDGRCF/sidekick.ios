@@ -493,6 +493,14 @@
 "rig.sending" = "正在发送";
 "rig.interrupt_confirm" = "确认中断这个 Agent 正在执行的任务？";
 "rig.progress" = "已完成 %1$d/%2$d";
+"rig.tool.list_agents" = "查询协作任务";
+"rig.tool.recall_memory" = "检索项目记忆";
+"rig.tool.read_conversation" = "查阅 Agent 对话";
+"rig.tool.read_message" = "展开消息详情";
+"rig.tool.list_artifacts" = "查看产物列表";
+"rig.tool.read_artifact" = "读取文本产物";
+"rig.tool.unavailable" = "暂不可用";
+"rig.tool.other" = "查询任务信息";
 "rig.rive" = "Rive 机器兔";
 "rig.blink" = "眨眼";
 "rig.pixel" = "像素机器人";

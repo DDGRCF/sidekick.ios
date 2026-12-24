@@ -211,6 +211,8 @@ private struct RigConversation: View {
                                         .padding(.top, 5)
                                 }
                             }
+                        } else if ["tool", "tool_error"].contains(line.string("role")) {
+                            RigToolTrace(tool: line.string("text"), unavailable: line.string("role") == "tool_error")
                         } else if line.string("role") == "transfer" {
                             HStack {
                                 Text(verbatim: line.string("text").components(separatedBy: " · ").first ?? "")
@@ -436,6 +438,21 @@ private func status(_ code: String) -> LocalizedStringKey {
     let key = ["starting", "working", "summarizing", "question", "approval", "timeout", "closed",
                "failed", "stopped", "independent", "finished", "done"].contains(code) ? code : "thinking"
     return LocalizedStringKey("rig." + key)
+}
+
+private struct RigToolTrace: View {
+    let tool: String
+    let unavailable: Bool
+
+    var body: some View {
+        let known = ["list_agents", "recall_memory", "read_conversation", "read_message", "list_artifacts", "read_artifact"]
+        HStack(spacing: 7) {
+            Image(systemName: unavailable ? "exclamationmark.circle" : "doc.text.magnifyingglass")
+            Text(LocalizedStringKey("rig.tool." + (known.contains(tool) ? tool : "other")))
+            if unavailable { Text("rig.tool.unavailable") }
+        }
+        .font(.footnote).foregroundStyle(unavailable ? SidekickStyle.approval : Color.secondary)
+    }
 }
 
 private struct RigCalls: View {
