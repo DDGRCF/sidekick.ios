@@ -96,7 +96,10 @@ struct ChatMenu: View {
                     do {
                         try library.save(chat.timeline.messages, id: space.storageKey(chat.entry, forCopy: true),
                                          title: space.displayTitle(chat.entry), station: space.station.name, tool: chat.entry.tool)
-                        confirmation = String(format: NSLocalizedString("已在本机保存 %1$@ 条消息，不含附件文件。可在工作站页查看。", comment: ""), "\(chat.timeline.messages.count)")
+                        let count = chat.timeline.messages.count
+                        confirmation = count == 1
+                            ? NSLocalizedString("已在本机保存 1 条消息，不含附件文件。可在工作站页查看。", comment: "")
+                            : String(format: NSLocalizedString("已在本机保存 %1$@ 条消息，不含附件文件。可在工作站页查看。", comment: ""), "\(count)")
                     } catch { confirmation = error.localizedDescription }
                 }
             }
@@ -154,7 +157,7 @@ struct RemoteComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let receipt = chat.receipt {
-                Label(NSLocalizedString("已提交 · ", comment: "") + receipt.label, systemImage: "checkmark.shield.fill")
+                Label(String(format: NSLocalizedString("已提交 · %@", comment: ""), receipt.label), systemImage: "checkmark.shield.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(SidekickStyle.accent)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
                     .accessibilityIdentifier("approvalReceipt")
@@ -165,7 +168,7 @@ struct RemoteComposer: View {
             }
             transferProgress
             if let issue = chat.storageError {
-                Text(NSLocalizedString("草稿存储异常 · ", comment: "") + issue).font(.footnote).foregroundStyle(.red)
+                Text(String(format: NSLocalizedString("草稿存储异常 · %@", comment: ""), issue)).font(.footnote).foregroundStyle(.red)
             }
             if let error = chat.error, chat.panel == nil {
                 HStack {
@@ -320,9 +323,9 @@ struct RemoteComposer: View {
             }
         }
         .buttonStyle(ComposerModelButtonStyle())
-        .accessibilityLabel(Text(verbatim: NSLocalizedString("模型与思考设置 · ", comment: "") + options.modelTitle +
-                                 (level.isEmpty ? "" : " · " + ReasoningScale.label(level))))
-        .accessibilityValue(Text(verbatim: [chat.entry.tool, usage, elevated ? NSLocalizedString("非默认权限", comment: "") : ""].filter { !$0.isEmpty }.joined(separator: "，")))
+        .accessibilityLabel(Text(verbatim: String(format: NSLocalizedString("模型与思考设置 · %@", comment: ""), options.modelTitle +
+                                 (level.isEmpty ? "" : " · " + ReasoningScale.label(level)))))
+        .accessibilityValue(Text(verbatim: ListFormatter.localizedString(byJoining: [chat.entry.tool, usage, elevated ? NSLocalizedString("非默认权限", comment: "") : ""].filter { !$0.isEmpty })))
         .accessibilityIdentifier("modelSettings")
     }
 

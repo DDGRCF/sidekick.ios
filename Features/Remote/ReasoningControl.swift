@@ -28,7 +28,7 @@ struct ReasoningControl: View {
                     ScrollView(.horizontal) { labels }.scrollIndicators(.hidden)
                 }
             } else if let only = scale.levels.first, only != selected {
-                Button(NSLocalizedString("切换至", comment: "") + ReasoningScale.label(only)) { select(only) }.disabled(locked)
+                Button(String(format: NSLocalizedString("切换至%@", comment: ""), ReasoningScale.label(only))) { select(only) }.disabled(locked)
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)

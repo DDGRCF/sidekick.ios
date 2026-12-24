@@ -93,7 +93,7 @@ struct InlineApproval: View {
                 Label { Text(verbatim: chat.entry.cwd).lineLimit(1).truncationMode(.middle) }
                     icon: { Image(systemName: "folder") }
                     .font(.caption.monospaced()).foregroundStyle(.secondary)
-                    .accessibilityLabel(NSLocalizedString("会话目录 ", comment: "") + chat.entry.cwd)
+                    .accessibilityLabel(String(format: NSLocalizedString("会话目录 %@", comment: ""), chat.entry.cwd))
             }
             if showingFeedback {
                 TextField("补充反馈（可选）", text: $feedback, axis: .vertical)

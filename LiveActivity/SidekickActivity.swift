@@ -59,7 +59,11 @@ struct SidekickActivity: Widget {
     @ViewBuilder private func trailing(_ context: ActivityViewContext<SessionAttributes>) -> some View {
         if context.isStale { Image(systemName: "clock") }
         else if context.state.pending > 0 {
-            Text("\(context.state.pending) 项").font(.headline.monospacedDigit()).foregroundStyle(.orange)
+            Text(context.state.pending == 1 ? NSLocalizedString("1 项", comment: "") : String(format: NSLocalizedString("%lld 项", comment: ""), context.state.pending))
+                .font(.headline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(.orange)
         } else if context.state.phase == .working {
             Text(context.state.since, style: .timer).monospacedDigit().multilineTextAlignment(.trailing)
                 .frame(maxWidth: 90)

@@ -104,7 +104,7 @@ import Observation
                 } catch {
                     guard self.epoch == current else { return }
                     self.pending = Data()
-                    self.problem = NSLocalizedString("终端输入未确认，请核对画面。", comment: "") + error.localizedDescription
+                    self.problem = String(format: NSLocalizedString("终端输入未确认，请核对画面。%@", comment: ""), error.localizedDescription)
                     return
                 }
             }
@@ -133,7 +133,7 @@ import Observation
             } catch {
                 guard self.epoch == current, !Task.isCancelled else { return }
                 self.sent = nil
-                self.problem = NSLocalizedString("终端尺寸同步失败。", comment: "") + error.localizedDescription
+                self.problem = String(format: NSLocalizedString("终端尺寸同步失败。%@", comment: ""), error.localizedDescription)
             }
         }
     }

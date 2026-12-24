@@ -84,7 +84,10 @@ struct TransferList: View {
             Button("取消下载", role: .cancel) { worker?.cancel() }
         } else {
             if batch.total > 0 {
-                Text((batch.cancelled ? NSLocalizedString("已取消 · ", comment: "") : "") + String(format: NSLocalizedString("已保存 %1$@ 个，失败 %2$@ 个", comment: ""), "\(batch.completed.count)", "\(batch.failed.count)"))
+                let summary = String(format: NSLocalizedString("已保存 %1$@ 个，失败 %2$@ 个", comment: ""), "\(batch.completed.count)", "\(batch.failed.count)")
+                Text(batch.cancelled ? String(format: NSLocalizedString("已取消 · %@", comment: ""), summary) : summary)
+                    .monospacedDigit()
+                    .foregroundStyle(batch.failed.isEmpty ? (batch.cancelled ? .secondary : .primary) : .orange)
                 if let issue = batch.issue { Text(issue).font(.footnote).foregroundStyle(.secondary) }
             }
             if !pending.isEmpty {

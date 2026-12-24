@@ -28,8 +28,11 @@ struct OfflineThreads: View {
                         if let tool = copy.tool { AgentIcon(tool: tool) }
                         VStack(alignment: .leading, spacing: 6) {
                             Text(verbatim: title(copy)).font(.headline)
-                            Text(String(format: NSLocalizedString("%1$@ · %2$@ 条 · %3$@", comment: ""), "\(copy.station)", "\(copy.count)", "\(copy.savedAt.formatted())"))
-                                .font(.footnote).foregroundStyle(.secondary)
+                            let savedAt = copy.savedAt.formatted(date: .abbreviated, time: .shortened)
+                            Text(copy.count == 1
+                                 ? String(format: NSLocalizedString("%1$@ · 1 条 · %2$@", comment: ""), "\(copy.station)", savedAt)
+                                 : String(format: NSLocalizedString("%1$@ · %2$@ 条 · %3$@", comment: ""), "\(copy.station)", "\(copy.count)", savedAt))
+                                .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 }

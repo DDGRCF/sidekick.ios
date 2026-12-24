@@ -122,7 +122,7 @@ struct ChatTools: View {
             HStack {
                 Button("引用", systemImage: "at") { attach(path) }
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
-                    .frame(width: 44, height: 44).accessibilityLabel(NSLocalizedString("引用 ", comment: "") + path)
+                    .frame(width: 44, height: 44).accessibilityLabel(String(format: NSLocalizedString("引用 %@", comment: ""), path))
                 NavigationLink {
                     FileBrowser(chat: chat, path: path, directory: folder) { attach($0) }
                 } label: {

@@ -131,7 +131,7 @@ extension RemoteChat {
             if let save = self.saveDownload {
                 do {
                     try save(DownloadItem(id: id, name: filename, hash: hash, size: bytes.count, downloadedAt: Date()))
-                } catch { self.error = NSLocalizedString("下载成功，未能保存记录。", comment: "") + error.localizedDescription }
+                } catch { self.error = String(format: NSLocalizedString("下载成功，未能保存记录。%@", comment: ""), error.localizedDescription) }
             } else {
                 self.recordTransfer(id, hash: hash)
             }
@@ -176,7 +176,7 @@ final class DownloadBatch {
                                           size: payload.data.count, downloadedAt: Date())
                 completed.append(record)
                 do { try chat.saveDownload?(record) }
-                catch { issue = NSLocalizedString("文件已保存，下载记录写入失败。", comment: "") + error.localizedDescription }
+                catch { issue = String(format: NSLocalizedString("文件已保存，下载记录写入失败。%@", comment: ""), error.localizedDescription) }
             } catch {
                 if Task.isCancelled || !chat.connected || chat.link !== channel { cancelled = true; break }
                 failed.append(item)

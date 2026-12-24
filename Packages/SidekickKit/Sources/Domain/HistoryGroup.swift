@@ -26,7 +26,7 @@ extension RemoteEntry {
         let compact = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let excerpt = displayPreview == compact ? "" : displayPreview
         if let source, !source.isEmpty {
-            let prefix = (relation == 2 ? NSLocalizedString("派生自 ", comment: "") : NSLocalizedString("上级 ", comment: "")) + source
+            let prefix = String(format: NSLocalizedString(relation == 2 ? "派生自 %@" : "上级 %@", comment: ""), source)
             return (excerpt.isEmpty ? prefix : prefix + " · " + excerpt, false)
         }
         if !excerpt.isEmpty { return (excerpt, false) }

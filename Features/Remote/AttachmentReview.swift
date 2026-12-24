@@ -35,7 +35,7 @@ struct AttachmentReview: View {
                                 files.removeAll { $0.id == item.id }
                             }
                             .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44).accessibilityLabel(NSLocalizedString("移除 ", comment: "") + item.name)
+                            .frame(width: 44, height: 44).accessibilityLabel(String(format: NSLocalizedString("移除 %@", comment: ""), item.name))
                         }.disabled(uploading)
                     }
                     if loading { ProgressView("正在准备预览…") }
