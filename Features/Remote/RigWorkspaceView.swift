@@ -8,6 +8,7 @@ struct RigWorkspaceView: View {
     @State private var selection = ""
     @State private var drafts: [String: String] = [:]
     @State private var policyByFolder: [String: String] = [:]
+    @State private var skillByFolder: [String: String] = [:]
     @State private var soloByFolder: [String: Bool] = [:]
 
     var body: some View {
@@ -17,6 +18,7 @@ struct RigWorkspaceView: View {
                 RigConversation(link: link, cwd: cwd, people: space.rigPeople, open: open, folders: space.folders, select: { selection = $0 },
                                 draft: Binding(get: { drafts[cwd] ?? "" }, set: { drafts[cwd] = $0 }),
                                 solo: Binding(get: { soloByFolder[cwd] ?? false }, set: { soloByFolder[cwd] = $0 }),
+                                skill: Binding(get: { skillByFolder[cwd] ?? "" }, set: { skillByFolder[cwd] = $0 }),
                                 policy: Binding(get: { policyByFolder[cwd] ?? "review" }, set: { policyByFolder[cwd] = $0 }))
                     .id(cwd)
                     .toolbar {
@@ -63,6 +65,8 @@ private struct RigConversation: View {
     @State private var interrupt: Fields?
     @State private var sending = false
     @Binding var solo: Bool
+    @Binding var skill: String
+    @State private var pickingSkill = false
     @Binding var policy: String
     @State private var reviewID = ""
     private var running: Bool {
@@ -84,7 +88,7 @@ private struct RigConversation: View {
 
     private var idle: Bool { data.string("phase") == "idle" && !writing }
     private var lines: [Fields] { data.rows("lines") }
-    private var expanded: Bool { focused || !draft.isEmpty }
+    private var expanded: Bool { focused || !draft.isEmpty || !skill.isEmpty }
     private var valid: Bool {
         (idle || canSteer) && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.utf8.count <= 8192
     }
@@ -360,6 +364,43 @@ private struct RigConversation: View {
         }
     }
 
+    private var skillPicker: some View {
+        let entries = data.rows("skills")
+        return NavigationStack {
+            List {
+                Section {
+                    Button { skill = ""; pickingSkill = false } label: {
+                        HStack {
+                            Text("rig.skill_auto")
+                            Spacer()
+                            if skill.isEmpty { Image(systemName: "checkmark") }
+                        }
+                    }
+                    ForEach(entries.indices, id: \.self) { index in
+                        let entry = entries[index]
+                        let name = entry.string("name")
+                        Button { skill = name; pickingSkill = false } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: name).font(.body.weight(.medium))
+                                    if !entry.string("description").isEmpty {
+                                        Text(verbatim: entry.string("description")).font(.footnote)
+                                            .foregroundStyle(.secondary).lineLimit(3)
+                                    }
+                                }
+                                Spacer()
+                                if skill == name { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                } header: { Text("rig.skill_note").textCase(nil) }
+            }
+            .navigationTitle("rig.skill")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("rig.close") { pickingSkill = false } }
+        }.presentationDetents([.medium, .large])
+    }
+
     private var composer: some View {
         ZStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
@@ -370,25 +411,45 @@ private struct RigConversation: View {
                     .contentShape(Rectangle())
                     .onTapGesture { focused = true }
                     .onChange(of: draft) { _, _ in showSuggestions = false }
+                if !running && !solo && !skill.isEmpty {
+                    Button { skill = "" } label: {
+                        HStack(spacing: 6) {
+                            Text(verbatim: skill).lineLimit(1)
+                            Image(systemName: "xmark").accessibilityLabel("rig.skill_clear")
+                        }
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color.accentColor.opacity(0.1), in: Capsule())
+                    }.disabled(sending).padding(.horizontal, 12)
+                }
                 if expanded && !running {
-                    HStack(spacing: 12) {
-                        Button { solo.toggle() } label: {
-                            Label(LocalizedStringKey(solo ? "rig.solo" : "rig.auto"), systemImage: "arrow.triangle.branch")
-                        }
-                        if !solo && !data.string("tool_policy").isEmpty {
-                            Menu {
-                                Picker(selection: $policy) {
-                                    Text("rig.policy_read").tag("read")
-                                    Text("rig.policy_review").tag("review")
-                                    Text("rig.policy_edit").tag("edit")
-                                } label: { EmptyView() }
-                            } label: { Text(LocalizedStringKey("rig.policy_" + policy)) }
-                        }
-                    }.font(.footnote.weight(.medium)).frame(minHeight: 44).padding(.horizontal, 48)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 12) {
+                            Button { solo.toggle(); skill = "" } label: {
+                                Label(LocalizedStringKey(solo ? "rig.solo" : "rig.auto"), systemImage: "arrow.triangle.branch")
+                            }
+                            if !solo && !data.string("tool_policy").isEmpty {
+                                if !data.rows("skills").isEmpty {
+                                    Button { pickingSkill = true } label: {
+                                        Image(systemName: "puzzlepiece.extension").font(.body)
+                                            .frame(minWidth: 36, minHeight: 44)
+                                    }.accessibilityLabel("rig.skill").disabled(sending)
+                                }
+                                Menu {
+                                    Picker(selection: $policy) {
+                                        Text("rig.policy_read").tag("read")
+                                        Text("rig.policy_review").tag("review")
+                                        Text("rig.policy_edit").tag("edit")
+                                    } label: { EmptyView() }
+                                } label: { Text(LocalizedStringKey("rig.policy_" + policy)) }
+                            }
+                        }.font(.footnote.weight(.medium)).frame(minHeight: 44)
+                    }.scrollIndicators(.hidden).padding(.horizontal, 48)
                 }
             }
             HStack { bolt; Spacer(); send }
         }.padding(8).modifier(ComposerSurface(focused: focused))
+            .sheet(isPresented: $pickingSkill) { skillPicker }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: expanded)
     }
 
@@ -447,6 +508,7 @@ private struct RigConversation: View {
         revision += 1
         let request: Fields = ["cwd": cwd, "action": action, "text": text, "mode": solo ? "solo" : "auto",
             "approval_id": approval,
+            "skill": action == "send" && !solo ? skill : "",
             "tool_policy": action == "send" && !data.string("tool_policy").isEmpty ? policy : "",
             "turn_id": action == "send" ? UUID().uuidString : (call.isEmpty ? data.string("turn_id") : call.string("turn_id")),
             "session_id": call.string("session_id"), "conversation_id": call.string("conversation_id")]
@@ -456,6 +518,7 @@ private struct RigConversation: View {
             do {
                 if action != "open" {
                     data = try await link.call("rig", request, "rig_resp")
+                    if action == "send", skill == request.string("skill") { skill = "" }
                     if action == "send" || action == "steer" {
                         scrollRequest += 1
                         if draft == text { draft = ""; focused = false }
@@ -480,7 +543,11 @@ private struct RigConversation: View {
                 let snapshot = try await link.call("rig", ["action": "state", "cwd": cwd], "rig_resp")
                 guard !Task.isCancelled, revision == stamp else { return }
                 data = snapshot
-                if idle { return }
+                if running { pickingSkill = false }
+                if idle {
+                    if !snapshot.rows("skills").contains(where: { $0.string("name") == skill }) { skill = "" }
+                    return
+                }
                 try await Task.sleep(for: .milliseconds(1100))
             } while !Task.isCancelled
         } catch { if !Task.isCancelled && revision == stamp { failure = true } }

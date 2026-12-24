@@ -506,6 +506,10 @@
 "rig.blink" = "Blink";
 "rig.pixel" = "Pixel bot";
 
+"rig.skill" = "Skill for this turn";
+"rig.skill_auto" = "Choose automatically";
+"rig.skill_note" = "Applies to the next message with the current permissions.";
+"rig.skill_clear" = "Clear selection";
 "rig.policy_read" = "Read only";
 "rig.policy_edit" = "Auto-edit";
 "rig.policy_review" = "Ask first";

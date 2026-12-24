@@ -506,6 +506,10 @@
 "rig.blink" = "眨眼";
 "rig.pixel" = "像素机器人";
 
+"rig.skill" = "本轮技能";
+"rig.skill_auto" = "自动选择";
+"rig.skill_note" = "仅用于下一条消息，沿用当前权限。";
+"rig.skill_clear" = "取消选择";
 "rig.policy_read" = "只读";
 "rig.policy_edit" = "自动编辑";
 "rig.policy_review" = "逐次确认";
