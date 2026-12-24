@@ -397,15 +397,7 @@ struct RemoteComposer: View {
             }.labelStyle(.iconOnly).buttonStyle(MessageButtonStyle())
         } else {
             let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            Button { chat.send() } label: {
-                Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ready ? Color.white : .secondary).frame(width: 36, height: 36)
-                    .background {
-                        if ready { Circle().fill(SidekickStyle.action) }
-                        else { Circle().fill(.primary.opacity(0.07)) }
-                    }
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.disabled(!ready).accessibilityLabel("发送").accessibilityIdentifier("remoteSend")
+            ComposerSendButton(ready: ready) { chat.send() }.accessibilityIdentifier("remoteSend")
         }
     }
 
@@ -431,5 +423,22 @@ private struct ComposerModelButtonStyle: ButtonStyle {
             .frame(width: 48, height: 48)
             .background(.primary.opacity(configuration.isPressed ? 0.07 : 0), in: .rect(cornerRadius: 12))
             .contentShape(Rectangle())
+    }
+}
+
+struct ComposerSendButton: View {
+    let ready: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(ready ? Color.white : .secondary).frame(width: 36, height: 36)
+                .background {
+                    if ready { Circle().fill(SidekickStyle.action) }
+                    else { Circle().fill(.primary.opacity(0.07)) }
+                }
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.disabled(!ready).accessibilityLabel("发送")
     }
 }

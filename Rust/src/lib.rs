@@ -201,6 +201,18 @@ mod tests {
     }
 
     #[test]
+    fn rig_request_and_snapshot_round_trip() -> Result<(), WireFailure> {
+        for frame in [
+            json!({"version":3,"id":"3","rig":{"cwd":"/test","action":"promote","turn_id":"turn-123","session_id":"sid","conversation_id":"conv"}}),
+            json!({"version":3,"reply_to":"3","rig_resp":{"phase":"idle","suggestions":["synthetic"],"calls":[{"turn_id":"turn-123","session_id":"sid","conversation_id":"conv","status":"independent"}]}}),
+        ] {
+            let wire = encode(&frame.to_string())?;
+            assert_eq!(serde_json::from_str::<Value>(&decode(&wire)?).unwrap(), frame);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn desktop_and_terminal_frames() -> Result<(), WireFailure> {
         for frame in [
             json!({"version":3,"id":"3","subscribe":{"session_id":"term","streams":[4]}}),
