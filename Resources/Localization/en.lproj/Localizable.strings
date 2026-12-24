@@ -486,5 +486,8 @@
 "rig.team" = "Team";
 "rig.reset" = "Reset";
 "rig.apply" = "Save profile";
-"rig.preview" = "Preview working";
-"rig.rest" = "Preview idle";
+"rig.motion" = "Preview";
+"rig.idle" = "Idle";
+"rig.wave" = "Wave";
+"rig.dispatch" = "Delegate";
+"rig.pixel" = "Pixel bot";

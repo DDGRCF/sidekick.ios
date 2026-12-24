@@ -486,5 +486,8 @@
 "rig.team" = "协作成员";
 "rig.reset" = "恢复默认";
 "rig.apply" = "保存形象";
-"rig.preview" = "预览工作状态";
-"rig.rest" = "预览待机状态";
+"rig.motion" = "预览动作";
+"rig.idle" = "待机";
+"rig.wave" = "招手";
+"rig.dispatch" = "派工";
+"rig.pixel" = "像素机器人";

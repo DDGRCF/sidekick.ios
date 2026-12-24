@@ -4,6 +4,8 @@ options:
   deploymentTarget:
     iOS: "26.0"
 packages:
+  BotMotion:
+    path: Packages/BotMotion
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm.git
     exactVersion: "1.17.0"
@@ -27,6 +29,7 @@ targets:
         NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: "与已配对的工作站直接传输共享画面和获准的键鼠输入。"
     dependencies:
+      - package: BotMotion
       - package: SwiftTerm
       - package: WebRTC
       - target: SidekickActivity

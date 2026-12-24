@@ -68,15 +68,6 @@ struct RigIdentity: Identifiable, Codable, Equatable {
         }
     }
 
-    static func pose(_ phase: String, beat: Int) -> Int {
-        switch phase {
-        case "done", "finished": 1
-        case "working", "starting", "summarizing": (28...32).contains(beat) ? 0 : 2
-        case "thinking": (13...30).contains(beat) ? 2 : 0
-        case "idle": beat == 32 ? 1 : 0
-        default: 0
-        }
-    }
 }
 
 @Observable @MainActor final class RigPeople {
@@ -92,7 +83,7 @@ struct RigIdentity: Identifiable, Codable, Equatable {
     }
 
     subscript(tool: String) -> RigIdentity {
-        guard let value = values[tool], value.tool == tool, (0...8).contains(value.portrait) else {
+        guard let value = values[tool], value.tool == tool, (0...9).contains(value.portrait) else {
             return RigIdentity(tool)
         }
         return value
@@ -102,7 +93,7 @@ struct RigIdentity: Identifiable, Codable, Equatable {
         var next = profile
         next.name = next.name.trimmingCharacters(in: .whitespacesAndNewlines)
         next.bio = next.bio.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !next.name.isEmpty, (0...8).contains(next.portrait) else { return }
+        guard !next.name.isEmpty, (0...9).contains(next.portrait) else { return }
         values[profile.tool] = next
         defaults.set(try? JSONEncoder().encode(values), forKey: key)
     }

@@ -36,6 +36,9 @@ private struct RigConversation: View {
     private var host: RigIdentity { people["Rig"] }
     private var hostPhase: String {
         if failure || !data.string("notice").isEmpty { return "still" }
+        if data.string("phase") == "working", !data.rows("calls").contains(where: {
+            $0.string("turn_id") == data.string("turn_id") && $0.string("status") != "starting"
+        }) { return "dispatch" }
         if !idle { return data.string("phase") }
         return lines.last?.string("role") == "assistant" ? "done" : "idle"
     }

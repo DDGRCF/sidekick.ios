@@ -1,4 +1,5 @@
 import SwiftUI
+import BotMotion
 
 /// 三种表情共用同一套九宫格。按需缓存各格，不在动画循环中重复解码。
 @MainActor private enum RigTiles {
@@ -21,46 +22,93 @@ import SwiftUI
     }
 }
 
+@MainActor private enum PixelSprites {
+    static let images: [String: UIImage] = {
+        let book = MotionBook.shared
+        let palette = book.palette.compactMapValues { text -> UIColor? in
+            guard let rgb = Int(text, radix: 16) else { return nil }
+            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return book.sprites.mapValues { lines in
+            let size = CGSize(width: CGFloat(lines.first?.count ?? 0), height: CGFloat(lines.count))
+            return UIGraphicsImageRenderer(size: size, format: format).image { context in
+                for (y, line) in lines.enumerated() {
+                    for (x, pixel) in line.enumerated() {
+                        guard let color = palette[String(pixel)] else { continue }
+                        color.setFill()
+                        context.fill(CGRect(x: CGFloat(x), y: CGFloat(y), width: 1, height: 1))
+                    }
+                }
+            }
+        }
+    }()
+}
+
+private struct PixelBot: View {
+    let frame: MotionFrame
+    let size: CGFloat
+
+    var body: some View {
+        let unit = size / 32
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(Array(frame.layers.enumerated()), id: \.offset) { _, layer in
+                if let image = PixelSprites.images[layer.sprite] {
+                    Image(uiImage: image).renderingMode(.original).resizable().interpolation(.none)
+                        .frame(width: image.size.width * unit, height: image.size.height * unit)
+                        .offset(x: CGFloat(layer.x) * unit, y: CGFloat(layer.y) * unit)
+                }
+            }
+        }.frame(width: size, height: size)
+    }
+}
+
 struct RigPortrait: View {
     let person: RigIdentity
     let size: CGFloat
     var phase = "still"
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var scene
-    @State private var nod = false
+    @State private var elapsed = 0
 
     var body: some View {
-        let looping = !reduced && scene == .active &&
-            ["idle", "thinking", "working", "starting", "summarizing"].contains(phase)
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !looping)) { time in
-            let seconds = looping ? time.date.timeIntervalSinceReferenceDate : 0
-            let beat = Int(seconds / 0.11) % 40
-            let pose = RigIdentity.pose(phase, beat: beat)
-            let t = seconds * 2 * Double.pi / (phase == "idle" ? 3.9 : 1.9)
-            let angle = sin(t) * (phase == "thinking" ? 7.0 : phase == "idle" ? 1.6 : 3.5)
-            let dy = sin(t * (phase == "idle" ? 1.0 : 2.0)) * 0.024 + (nod ? 0.05 : 0)
-            Group {
-                if let picture = RigTiles.image(slot: person.portrait, pose: pose) {
-                    Image(uiImage: picture).resizable().renderingMode(.original)
-                } else {
-                    Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(SidekickStyle.accent)
-                }
+        let freeze = reduced || scene != .active
+        let sample = MotionBook.shared.sample(phase, elapsedMs: elapsed, reduced: freeze)
+        Group {
+            if person.portrait == 9 {
+                PixelBot(frame: sample, size: size)
+            } else if let picture = RigTiles.image(slot: person.portrait, pose: sample.pose) {
+                Image(uiImage: picture).renderingMode(.original).resizable().scaleEffect(1.11)
+            } else {
+                Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(SidekickStyle.accent)
             }
-            .frame(width: size, height: size)
-            .scaleEffect(1.11)
-            .rotationEffect(.degrees(angle))
-            .offset(y: size * CGFloat(dy))
-            .clipShape(Circle())
         }
         .frame(width: size, height: size)
+        .rotationEffect(.degrees(sample.angle))
+        .offset(x: size * CGFloat(sample.x) / 100, y: size * CGFloat(sample.y) / 100)
+        .background(Color(red: 0.8, green: 0.925, blue: 0.906))
+        .clipShape(Circle())
+        .overlay(alignment: .bottomTrailing) {
+            if let badge = sample.badge, let picture = PixelSprites.images[badge] {
+                Image(uiImage: picture).renderingMode(.original).resizable().interpolation(.none).padding(1)
+                    .frame(width: size * 0.37, height: size * 0.37)
+                    .background(SidekickStyle.surface, in: Circle())
+                    .offset(y: size * 0.37 * CGFloat(sample.y) / 40)
+            }
+        }
         .accessibilityHidden(true)
-        .task(id: phase) {
-            nod = false
-            guard !reduced, ["finished", "done"].contains(phase) else { return }
-            withAnimation(.easeInOut(duration: 0.17)) { nod = true }
-            try? await Task.sleep(for: .milliseconds(170))
-            guard !Task.isCancelled else { return }
-            withAnimation(.spring(duration: 0.36, bounce: 0.25)) { nod = false }
+        .task(id: "\(phase)-\(freeze)") {
+            elapsed = 0
+            guard !freeze else { return }
+            let start = ProcessInfo.processInfo.systemUptime
+            while !MotionBook.shared.sample(phase, elapsedMs: elapsed).finished {
+                do { try await Task.sleep(for: .milliseconds(phase == "idle" ? 110 : 60)) }
+                catch { return }
+                elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+            }
         }
     }
 }
@@ -106,21 +154,32 @@ struct RigWelcome: View {
 struct RigIdentityEditor: View {
     let people: RigPeople
     @State var profile: RigIdentity
-    @State private var preview = false
+    @State private var preview = "idle"
+    @State private var play = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    RigPortrait(person: profile, size: 82, phase: preview ? "working" : "idle")
-                    Button { preview.toggle() } label: {
-                        Text(LocalizedStringKey(preview ? "rig.rest" : "rig.preview")).font(.subheadline)
+                    RigPortrait(person: profile, size: 82, phase: preview).id(play)
+                    Menu {
+                        ForEach(MotionBook.shared.actions, id: \.self) { action in
+                            Button { preview = action; play += 1 } label: {
+                                Text(LocalizedStringKey("rig." + action))
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text("rig.motion")
+                            Text(LocalizedStringKey("rig." + preview))
+                            Image(systemName: "chevron.down")
+                        }.font(.subheadline).frame(minHeight: 44)
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(0..<9, id: \.self) { i in
-                                Button { profile.portrait = i } label: {
+                            ForEach([0, 9, 1, 2, 3, 4, 5, 6, 7, 8], id: \.self) { i in
+                                Button { profile.portrait = i; play += 1 } label: {
                                     RigPortrait(person: choice(i), size: 50)
                                         .overlay(alignment: .bottomTrailing) {
                                             if profile.portrait == i {
@@ -129,7 +188,7 @@ struct RigIdentityEditor: View {
                                             }
                                         }
                                 }
-                                .accessibilityLabel(Text(verbatim: String(format: NSLocalizedString("rig.avatar", comment: ""), i + 1)))
+                                .accessibilityLabel(Text(verbatim: i == 9 ? NSLocalizedString("rig.pixel", comment: "") : String(format: NSLocalizedString("rig.avatar", comment: ""), i + 1)))
                                 .accessibilityAddTraits(profile.portrait == i ? .isSelected : [])
                             }
                         }.padding(.vertical, 6)
@@ -142,7 +201,7 @@ struct RigIdentityEditor: View {
                     Button("rig.apply") { people.save(profile); dismiss() }
                         .disabled(profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .buttonStyle(.borderedProminent).controlSize(.large)
-                    Button("rig.reset") { profile = RigIdentity(profile.tool); preview = false }
+                    Button("rig.reset") { profile = RigIdentity(profile.tool); preview = "idle" }
                 }.textFieldStyle(.roundedBorder).padding(20)
             }
             .navigationTitle(Text("rig.edit") + Text(verbatim: " · " + profile.tool))
