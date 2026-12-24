@@ -99,3 +99,24 @@ struct RigIdentity: Identifiable, Codable, Equatable {
         defaults.set(try? JSONEncoder().encode(values), forKey: key)
     }
 }
+
+/// 历史最多保留 32 行。用轮次和同角色序号保持列表身份，避免头部裁剪后复用上一轮的卡片。
+struct RigTranscriptRow: Identifiable {
+    let id: String
+    let line: Fields
+    let calls: [Fields]
+
+    static func rows(in snapshot: Fields) -> [Self] {
+        var calls = Dictionary(grouping: snapshot.rows("calls")) { $0.string("turn_id") }
+        var counts = [String: Int]()
+        return snapshot.rows("lines").map { line in
+            let turn = line.string("turn_id")
+            let role = line.string("role")
+            let key = "\(turn):\(role)"
+            let index = counts[key, default: 0]
+            counts[key] = index + 1
+            let attached = role == "assistant" ? calls.removeValue(forKey: turn) : nil
+            return Self(id: "\(key):\(index)", line: line, calls: attached ?? [])
+        }
+    }
+}

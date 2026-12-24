@@ -490,6 +490,9 @@
 "rig.idle" = "Idle";
 "rig.wave" = "Wave";
 "rig.dispatch" = "Delegate";
+"rig.sending" = "Sending";
+"rig.interrupt_confirm" = "Interrupt this agent’s current task?";
+"rig.progress" = "%1$d/%2$d completed";
 "rig.rive" = "Rive bunny";
 "rig.blink" = "Blink";
 "rig.pixel" = "Pixel bot";

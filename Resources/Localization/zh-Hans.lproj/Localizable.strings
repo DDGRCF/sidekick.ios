@@ -490,6 +490,9 @@
 "rig.idle" = "待机";
 "rig.wave" = "招手";
 "rig.dispatch" = "派工";
+"rig.sending" = "正在发送";
+"rig.interrupt_confirm" = "确认中断这个 Agent 正在执行的任务？";
+"rig.progress" = "已完成 %1$d/%2$d";
 "rig.rive" = "Rive 机器兔";
 "rig.blink" = "眨眼";
 "rig.pixel" = "像素机器人";

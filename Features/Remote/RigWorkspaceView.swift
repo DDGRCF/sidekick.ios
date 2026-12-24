@@ -6,12 +6,16 @@ struct RigWorkspaceView: View {
     let open: (RemoteEntry) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selection = ""
+    @State private var drafts: [String: String] = [:]
+    @State private var soloByFolder: [String: Bool] = [:]
 
     var body: some View {
         NavigationStack {
             if let link = space.link, let first = space.folders.first {
                 let cwd = space.folders.contains(selection) ? selection : first
-                RigConversation(link: link, cwd: cwd, people: space.rigPeople, open: open, folders: space.folders, select: { selection = $0 })
+                RigConversation(link: link, cwd: cwd, people: space.rigPeople, open: open, folders: space.folders, select: { selection = $0 },
+                                draft: Binding(get: { drafts[cwd] ?? "" }, set: { drafts[cwd] = $0 }),
+                                solo: Binding(get: { soloByFolder[cwd] ?? false }, set: { soloByFolder[cwd] = $0 }))
                     .id(cwd)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -50,8 +54,13 @@ private struct RigConversation: View {
     @Environment(\.scenePhase) private var scene
     @FocusState private var focused: Bool
     @State private var data: Fields = [:]
-    @State private var draft = ""
-    @State private var solo = false
+    @Binding var draft: String
+    @State private var followsLatest = true
+    @State private var scrolling = false
+    @State private var scrollRequest = 0
+    @State private var interrupt: Fields?
+    @State private var sending = false
+    @Binding var solo: Bool
     @State private var writing = false
     @State private var failure = false
     @State private var showMemory = false
@@ -79,11 +88,6 @@ private struct RigConversation: View {
                     Text(LocalizedStringKey(failure ? "rig.error" : "rig.model"))
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("rig.retry") { perform("state") }
-                }
-            } else if !idle {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text(status(data.string("phase"))).font(.footnote)
                 }
             }
             recommendations
@@ -114,7 +118,15 @@ private struct RigConversation: View {
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: host.name).font(.headline).lineLimit(1)
+                            HStack(spacing: 5) {
+                                Text(verbatim: host.name).font(.headline).lineLimit(1)
+                                if !idle && !failure && !sending {
+                                    ProgressView().controlSize(.mini)
+                                    if !writing && !data.string("phase").isEmpty {
+                                        Text(status(data.string("phase"))).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                             HStack(spacing: 3) {
                                 Text(verbatim: URL(fileURLWithPath: cwd).lastPathComponent).lineLimit(1)
                                 Image(systemName: "chevron.down").font(.caption2)
@@ -122,6 +134,7 @@ private struct RigConversation: View {
                         }
                     }
                 }
+                .disabled(writing)
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -142,6 +155,12 @@ private struct RigConversation: View {
             Button("rig.promote") { perform("promote", call: call) }
             Button("rig.cancel", role: .cancel) {}
         }
+        .confirmationDialog("rig.interrupt_confirm", isPresented: Binding(
+            get: { interrupt != nil }, set: { if !$0 { interrupt = nil } }),
+            titleVisibility: .visible, presenting: interrupt) { call in
+            Button("rig.interrupt", role: .destructive) { perform("interrupt", call: call) }
+            Button("rig.cancel", role: .cancel) {}
+        }
         .confirmationDialog("rig.clear", isPresented: $clear, titleVisibility: .visible) {
             Button("rig.new", role: .destructive) { perform("clear") }
         }
@@ -156,15 +175,16 @@ private struct RigConversation: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { proxy in
+        let rows = RigTranscriptRow.rows(in: data)
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if lines.isEmpty {
+                    if rows.isEmpty && !data.string("phase").isEmpty {
                         RigWelcome(people: people, tools: data["tools"] as? [String] ?? []) { editing = $0 }
                     }
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    ForEach(rows) { row in
+                        let line = row.line
                         let mine = line.string("role") == "user"
-                        let turn = line.string("turn_id")
                         if line.string("role") == "memory_candidate" {
                             HStack {
                                 Image(systemName: "brain").foregroundStyle(SidekickStyle.accent)
@@ -177,13 +197,20 @@ private struct RigConversation: View {
                                     .disabled(!idle)
                             }
                         } else if line.string("role") == "assistant" {
-                            Button { editing = host } label: {
-                                HStack(spacing: 7) {
-                                    RigPortrait(person: host, size: 26)
-                                    Text(verbatim: host.name).font(.footnote.weight(.semibold))
+                            VStack(alignment: .leading, spacing: 7) {
+                                Button { editing = host } label: {
+                                    HStack(spacing: 7) {
+                                        RigPortrait(person: host, size: 26)
+                                        Text(verbatim: host.name).font(.subheadline.weight(.semibold))
+                                    }
+                                }.buttonStyle(.plain)
+                                MessageProse(source: line.string("text"), term: "")
+                                if !row.calls.isEmpty {
+                                    RigCalls(calls: row.calls, people: people, edit: { editing = $0 },
+                                             writing: writing, action: handleCall)
+                                        .padding(.top, 5)
                                 }
                             }
-                            MessageProse(source: line.string("text"), term: "")
                         } else if line.string("role") == "transfer" {
                             HStack {
                                 Text(verbatim: line.string("text").components(separatedBy: " · ").first ?? "")
@@ -192,31 +219,54 @@ private struct RigConversation: View {
                         } else {
                             Text(verbatim: line.string("text"))
                                 .textSelection(.enabled)
-                                .padding(mine ? 12 : 0)
-                                .background(mine ? SidekickStyle.accent.opacity(0.1) : Color.clear, in: .rect(cornerRadius: 17))
+                                .padding(.horizontal, mine ? 16 : 0).padding(.vertical, mine ? 11 : 0)
+                                .background(mine ? SidekickStyle.prompt : Color.clear, in: .rect(cornerRadius: 21))
+                                .padding(.leading, mine ? 40 : 0)
                                 .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
-                        }
-                        if line.string("role") == "assistant",
-                           !lines.prefix(index).contains(where: { $0.string("turn_id") == turn && $0.string("role") == "assistant" }) {
-                            let calls = data.rows("calls").filter { $0.string("turn_id") == turn }
-                            if !calls.isEmpty {
-                                RigCalls(calls: calls, people: people, edit: { editing = $0 }, writing: writing, action: handleCall)
-                                    .id(turn)
-                            }
                         }
                     }
                     Color.clear.frame(height: 1).id("bottom")
-                }.padding(.top, 12)
+                }.padding(.top, 14)
             }
+            .defaultScrollAnchor(followsLatest ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: "\(lines.count)-\(data.string("phase"))-\(data.rows("calls").count)") { _, _ in
+            .onScrollPhaseChange { _, phase, context in
+                scrolling = phase == .interacting || phase == .decelerating
+                if scrolling || phase == .idle {
+                    let g = context.geometry
+                    followsLatest = g.contentSize.height - g.visibleRect.maxY < 24
+                }
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.visibleRect.maxY < 24
+            } action: { _, nearBottom in
+                if scrolling || nearBottom { followsLatest = nearBottom }
+            }
+            .onChange(of: rows.last?.id) { _, _ in
+                if followsLatest && !scrolling { proxy.scrollTo("bottom", anchor: .bottom) }
+            }
+            .onChange(of: scrollRequest) { _, _ in
+                followsLatest = true
                 proxy.scrollTo("bottom", anchor: .bottom)
+            }
+            .overlay(alignment: .bottom) {
+                if !followsLatest && !rows.isEmpty {
+                    Button("回到最新", systemImage: "arrow.down") {
+                        followsLatest = true
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                            proxy.scrollTo("bottom", anchor: .bottom)
+                        }
+                    }
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 16).frame(minHeight: 44).glassEffect()
+                    .padding(.bottom, 6).accessibilityIdentifier("jumpToLatest")
+                }
             }
         }
     }
 
     @ViewBuilder private var recommendations: some View {
-        if !solo, let mention = RigMention(draft, tools: data["tools"] as? [String] ?? [], alias: { people[$0].name }) {
+        if !showSuggestions, !solo, let mention = RigMention(draft, tools: data["tools"] as? [String] ?? [], alias: { people[$0].name }) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(mention.choices, id: \.self) { name in
@@ -260,29 +310,23 @@ private struct RigConversation: View {
     }
 
     private var composer: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                if !expanded { bolt }
+        ZStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 0) {
                 TextField(LocalizedStringKey(solo ? "rig.send" : "rig.hint"), text: $draft, axis: .vertical)
                     .focused($focused).lineLimit(1...(expanded ? 6 : 1)).autocorrectionDisabled()
-                    .padding(.horizontal, expanded ? 12 : 0)
+                    .padding(.horizontal, expanded ? 12 : 48)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { focused = true }
                     .onChange(of: draft) { _, _ in showSuggestions = false }
-                if !expanded { send }
-            }
-            if expanded {
-                HStack {
-                    bolt
+                if expanded {
                     Button { solo.toggle() } label: {
                         Label(LocalizedStringKey(solo ? "rig.solo" : "rig.auto"), systemImage: "arrow.triangle.branch")
-                            .font(.footnote.weight(.medium))
-                    }
-                    Spacer()
-                    send
+                            .font(.footnote.weight(.medium)).frame(minHeight: 44)
+                    }.padding(.horizontal, 48)
                 }
             }
+            HStack { bolt; Spacer(); send }
         }.padding(8).modifier(ComposerSurface(focused: focused))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: expanded)
     }
@@ -298,8 +342,12 @@ private struct RigConversation: View {
         }.accessibilityLabel("rig.suggest").disabled(!idle && !showSuggestions)
     }
 
-    private var send: some View {
-        ComposerSendButton(ready: valid) { perform("send", text: draft) }
+    @ViewBuilder private var send: some View {
+        if sending {
+            ProgressView().controlSize(.small).frame(width: 44, height: 44).accessibilityLabel("rig.sending")
+        } else {
+            ComposerSendButton(ready: valid) { perform("send", text: draft) }
+        }
     }
 
     private var memoryView: some View {
@@ -325,12 +373,14 @@ private struct RigConversation: View {
 
     private func handleCall(_ action: String, _ call: Fields) {
         if action == "promote" { pending = call }
+        else if action == "interrupt" { interrupt = call }
         else { perform(action, call: call) }
     }
 
     private func perform(_ action: String, text: String = "", call: Fields = [:]) {
         guard !writing else { return }
         writing = true
+        sending = action == "send"
         failure = false
         showSuggestions = false
         revision += 1
@@ -338,11 +388,14 @@ private struct RigConversation: View {
             "turn_id": action == "send" ? UUID().uuidString : call.string("turn_id"),
             "session_id": call.string("session_id"), "conversation_id": call.string("conversation_id")]
         Task { @MainActor in
-            defer { writing = false }
+            defer { writing = false; sending = false }
             do {
                 if action != "open" {
                     data = try await link.call("rig", request, "rig_resp")
-                    if action == "send", draft == text { draft = ""; focused = false }
+                    if action == "send" {
+                        scrollRequest += 1
+                        if draft == text { draft = ""; focused = false }
+                    }
                     if action == "remember", fact == text { fact = "" }
                 }
                 if action == "open" || action == "promote" {
@@ -392,50 +445,115 @@ private struct RigCalls: View {
     let writing: Bool
     let action: (String, Fields) -> Void
     @State private var expanded = true
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
-                let phase = call.string("status")
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        let person = people[call.string("tool")]
-                        Button { edit(person) } label: {
-                            HStack(spacing: 8) {
-                                RigPortrait(person: person, size: 36, phase: phase)
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: person.label).font(.subheadline.bold()).lineLimit(1)
-                                    if !person.bio.isEmpty {
-                                        Text(verbatim: person.bio).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                }
-                            }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                        Spacer()
-                        Text(status(phase)).font(.caption).foregroundStyle(SidekickStyle.accent)
-                    }
-                    Text(verbatim: call.string("instruction")).font(.subheadline)
-                    if !call.string("preview").isEmpty {
-                        Text(verbatim: call.string("preview")).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if !call.string("conversation_id").isEmpty, phase != "closed" {
-                        HStack {
-                            Button("rig.open") { action("open", call) }
-                            if phase != "independent" {
-                                Button("rig.promote") { action("promote", call) }
-                                if ["starting", "working", "approval", "question"].contains(phase) {
-                                    Button("rig.interrupt") { action("interrupt", call) }
-                                }
-                            }
-                        }.font(.footnote).disabled(writing)
-                    }
-                }.padding(12).background(SidekickStyle.sidebar, in: .rect(cornerRadius: 14))
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.triangle.branch").foregroundStyle(SidekickStyle.accent)
+                    Text("rig.agent").fontWeight(.semibold)
+                    Spacer()
+                    Text(verbatim: String(format: NSLocalizedString("rig.progress", comment: ""),
+                                          calls.filter { $0.string("status") == "done" }.count, calls.count))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .font(.subheadline).frame(minHeight: 46).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if expanded {
+                ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
+                    Divider()
+                    member(call)
+                }
             }
-        } label: {
-            HStack {
-                Label("rig.agent", systemImage: "arrow.triangle.branch")
-                Text(verbatim: String(calls.count))
-            }.font(.footnote.weight(.semibold))
         }
+        .padding(.horizontal, 14)
+        .background(SidekickStyle.surface, in: .rect(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(SidekickStyle.rule))
+    }
+
+    private func member(_ call: Fields) -> some View {
+        let phase = call.string("status")
+        let person = people[call.string("tool")]
+        let linked = RigSession(call) != nil && phase != "closed"
+        return HStack(alignment: .top, spacing: 0) {
+            Button { edit(person) } label: {
+                RigPortrait(person: person, size: 34, phase: phase)
+                    .frame(width: 44, height: 44, alignment: .topLeading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("rig.edit")
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Button { edit(person) } label: {
+                        Text(verbatim: person.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }.buttonStyle(.plain)
+                    Spacer(minLength: 4)
+                    badge(phase)
+                }
+                if !person.bio.isEmpty {
+                    Text(verbatim: person.bio).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Text(verbatim: call.string("instruction")).font(.subheadline)
+                if !call.string("preview").isEmpty {
+                    Text(verbatim: call.string("preview")).font(.footnote).foregroundStyle(.secondary)
+                        .lineLimit(5).textSelection(.enabled)
+                }
+                if linked {
+                    ViewThatFits(in: .horizontal) {
+                        callActions(call, phase: phase)
+                        ScrollView(.horizontal, showsIndicators: false) { callActions(call, phase: phase) }
+                    }
+                }
+            }
+        }.padding(.top, 12).padding(.bottom, linked ? 0 : 14)
+    }
+
+    private func callActions(_ call: Fields, phase: String) -> some View {
+        HStack(spacing: 14) {
+            Button { action("open", call) } label: {
+                HStack(spacing: 3) {
+                    Text("rig.open")
+                    Image(systemName: "arrow.up.right").font(.caption2)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            if phase != "independent" {
+                Button { action("promote", call) } label: {
+                    Text("rig.promote").frame(minHeight: 44).contentShape(Rectangle())
+                }
+                if ["starting", "working", "approval", "question"].contains(phase) {
+                    Button { action("interrupt", call) } label: {
+                        Image(systemName: "stop.circle").font(.body).foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel("rig.interrupt")
+                }
+            }
+        }.font(.footnote.weight(.medium)).fixedSize(horizontal: true, vertical: false).disabled(writing)
+    }
+
+    private static let completed = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor.systemMint : UIColor(red: 0.10, green: 0.43, blue: 0.30, alpha: 1)
+    })
+
+    private func badge(_ phase: String) -> some View {
+        let tint: Color
+        let symbol: String
+        switch phase {
+        case "done": (tint, symbol) = (Self.completed, "checkmark")
+        case "approval", "question": (tint, symbol) = (SidekickStyle.approval, "questionmark.circle")
+        case "failed", "timeout": (tint, symbol) = (.red, "exclamationmark.circle")
+        case "starting", "working": (tint, symbol) = (SidekickStyle.accent, "clock")
+        case "independent": (tint, symbol) = (SidekickStyle.accent, "arrow.up.right")
+        default: (tint, symbol) = (.secondary, "info.circle")
+        }
+        return HStack(spacing: 3) {
+            Image(systemName: symbol)
+            Text(status(phase))
+        }
+        .font(.caption.weight(.medium)).foregroundStyle(tint)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(tint.opacity(0.09), in: Capsule())
     }
 }

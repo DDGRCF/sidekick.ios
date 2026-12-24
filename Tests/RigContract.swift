@@ -4,6 +4,12 @@ import Foundation
     @MainActor static func main() {
         let call: Fields = ["turn_id": "turn-123", "session_id": "s", "conversation_id": "c"]
         let target = RigSession(call)!
+        let reply: Fields = ["turn_id": "turn-123", "role": "assistant"]
+        let prompt: Fields = ["turn_id": "turn-123", "role": "user"]
+        let rows = RigTranscriptRow.rows(in: ["lines": [prompt, reply, reply], "calls": [call]])
+        precondition(rows.map { $0.calls.count } == [0, 1, 0])
+        precondition(Set(rows.map { $0.id }).count == 3)
+        precondition(RigTranscriptRow.rows(in: ["lines": [reply]]).first?.id == rows[1].id)
         precondition(RigSession([:]) == nil)
         precondition(!target.transferred(in: ["calls": [call]]))
         var independent = call
