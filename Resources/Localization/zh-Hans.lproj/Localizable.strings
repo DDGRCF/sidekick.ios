@@ -438,7 +438,7 @@
 
 // Rig
 "rig.hint" = "发消息，输入 @ 指定协作者";
-"rig.intro" = "把目标告诉 Rig，它会选择当前工作站的 Agent 并汇总结果。";
+"rig.intro" = "告诉我你的目标，我来协调分工，汇总结果。";
 "rig.auto" = "自动协作";
 "rig.solo" = "独立回答";
 "rig.new" = "新话题";
@@ -456,8 +456,8 @@
 "rig.close" = "关闭";
 "rig.done" = "已完成";
 "rig.working" = "执行中";
-"rig.thinking" = "Rig 正在分析";
-"rig.summarizing" = "Rig 正在汇总";
+"rig.thinking" = "正在分析";
+"rig.summarizing" = "正在汇总";
 "rig.approval" = "等待审批";
 "rig.question" = "等待回答";
 "rig.independent" = "已独立";
@@ -478,3 +478,13 @@
 "rig.actions" = "更多操作";
 "rig.role" = "你";
 "rig.candidate" = "建议记住";
+"rig.edit" = "编辑形象";
+"rig.nickname" = "昵称";
+"rig.bio" = "一句话简介";
+"rig.avatar" = "形象 %1$d";
+"rig.local" = "仅在这台设备显示，不影响模型、权限或任务分配。";
+"rig.team" = "协作成员";
+"rig.reset" = "恢复默认";
+"rig.apply" = "保存形象";
+"rig.preview" = "预览工作状态";
+"rig.rest" = "预览待机状态";

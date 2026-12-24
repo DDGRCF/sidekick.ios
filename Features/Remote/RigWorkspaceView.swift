@@ -11,24 +11,11 @@ struct RigWorkspaceView: View {
         NavigationStack {
             if let link = space.link, let first = space.folders.first {
                 let cwd = space.folders.contains(selection) ? selection : first
-                RigConversation(link: link, cwd: cwd, open: open)
+                RigConversation(link: link, cwd: cwd, people: space.rigPeople, open: open, folders: space.folders, select: { selection = $0 })
                     .id(cwd)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("rig.close") { dismiss() }
-                        }
-                        ToolbarItem(placement: .principal) {
-                            Menu {
-                                ForEach(space.folders, id: \.self) { path in
-                                    Button { selection = path } label: { Text(verbatim: path) }
-                                }
-                            } label: {
-                                VStack(spacing: 1) {
-                                    Text(verbatim: "Rig").font(.headline)
-                                    Text(verbatim: URL(fileURLWithPath: cwd).lastPathComponent)
-                                        .font(.caption).lineLimit(1)
-                                }
-                            }
                         }
                     }
             } else {
@@ -41,7 +28,17 @@ struct RigWorkspaceView: View {
 private struct RigConversation: View {
     let link: any ChatChannel
     let cwd: String
+    let people: RigPeople
     let open: (RemoteEntry) -> Void
+    let folders: [String]
+    let select: (String) -> Void
+    @State private var editing: RigIdentity?
+    private var host: RigIdentity { people["Rig"] }
+    private var hostPhase: String {
+        if failure || !data.string("notice").isEmpty { return "still" }
+        if !idle { return data.string("phase") }
+        return lines.last?.string("role") == "assistant" ? "done" : "idle"
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scene
@@ -92,8 +89,29 @@ private struct RigConversation: View {
         .background(SidekickStyle.paper)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 7) {
+                    Button { editing = host } label: {
+                        RigPortrait(person: host, size: 34, phase: hostPhase)
+                    }.accessibilityLabel("rig.edit")
+                    Menu {
+                        ForEach(folders, id: \.self) { path in
+                            Button { select(path) } label: { Text(verbatim: path) }
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: host.name).font(.headline).lineLimit(1)
+                            HStack(spacing: 3) {
+                                Text(verbatim: URL(fileURLWithPath: cwd).lastPathComponent).lineLimit(1)
+                                Image(systemName: "chevron.down").font(.caption2)
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    Button("rig.edit", systemImage: "person.crop.circle") { editing = host }
                     Button("rig.memory", systemImage: "brain") { showMemory = true }
                     Button("rig.new", systemImage: "square.and.pencil") { clear = true }.disabled(!idle)
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -101,6 +119,9 @@ private struct RigConversation: View {
             }
         }
         .sheet(isPresented: $showMemory) { memoryView }
+        .sheet(item: $editing) { profile in
+            RigIdentityEditor(people: people, profile: profile)
+        }
         .confirmationDialog("rig.confirm", isPresented: Binding(
             get: { pending != nil }, set: { if !$0 { pending = nil } }),
             titleVisibility: .visible, presenting: pending) { call in
@@ -125,7 +146,7 @@ private struct RigConversation: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if lines.isEmpty {
-                        Text("rig.intro").foregroundStyle(.secondary).padding(.vertical, 16)
+                        RigWelcome(people: people, tools: data["tools"] as? [String] ?? []) { editing = $0 }
                     }
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                         let mine = line.string("role") == "user"
@@ -142,6 +163,12 @@ private struct RigConversation: View {
                                     .disabled(!idle)
                             }
                         } else if line.string("role") == "assistant" {
+                            Button { editing = host } label: {
+                                HStack(spacing: 7) {
+                                    RigPortrait(person: host, size: 26)
+                                    Text(verbatim: host.name).font(.footnote.weight(.semibold))
+                                }
+                            }
                             MessageProse(source: line.string("text"), term: "")
                         } else if line.string("role") == "transfer" {
                             HStack {
@@ -159,7 +186,7 @@ private struct RigConversation: View {
                            !lines.prefix(index).contains(where: { $0.string("turn_id") == turn && $0.string("role") == "assistant" }) {
                             let calls = data.rows("calls").filter { $0.string("turn_id") == turn }
                             if !calls.isEmpty {
-                                RigCalls(calls: calls, writing: writing, action: handleCall)
+                                RigCalls(calls: calls, people: people, edit: { editing = $0 }, writing: writing, action: handleCall)
                                     .id(turn)
                             }
                         }
@@ -175,28 +202,46 @@ private struct RigConversation: View {
     }
 
     @ViewBuilder private var recommendations: some View {
-        if !solo, let mention = RigMention(draft, tools: data["tools"] as? [String] ?? []) {
+        if !solo, let mention = RigMention(draft, tools: data["tools"] as? [String] ?? [], alias: { people[$0].name }) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(mention.choices, id: \.self) { name in
                         Button {
                             draft = mention.prefix + "@" + name + " "
                             focused = true
-                        } label: { Text(verbatim: name) }
+                        } label: {
+                            HStack(spacing: 6) {
+                                RigPortrait(person: people[name], size: 22)
+                                Text(verbatim: people[name].label)
+                            }
+                        }
                     }
                 }.buttonStyle(.bordered)
             }
         } else if showSuggestions {
-            if suggestError { Text("rig.error").font(.caption) }
-            else if let questions {
-                if questions.isEmpty { Text("rig.empty").font(.caption) }
-                ForEach(questions, id: \.self) { question in
-                    Button { perform("send", text: question) } label: {
-                        Text(verbatim: question).font(.footnote).lineLimit(2)
-                            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                    }.disabled(!idle)
-                }
-            } else { ProgressView().controlSize(.small) }
+            Group {
+                if suggestError { Text("rig.error").font(.footnote) }
+                else if let questions {
+                    if questions.isEmpty { Text("rig.empty").font(.footnote) }
+                    else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(questions, id: \.self) { question in
+                                    Button { perform("send", text: question) } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "lightbulb").font(.system(size: 16))
+                                            Text(verbatim: question.replacingOccurrences(of: "\n", with: " "))
+                                                .font(.subheadline).lineLimit(1).fixedSize()
+                                        }.padding(.horizontal, 10).padding(.vertical, 6)
+                                            .overlay(Capsule().stroke(SidekickStyle.rule))
+                                            .frame(minHeight: 44).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).disabled(!idle)
+                                }
+                            }.padding(.horizontal, 1)
+                        }
+                    }
+                } else { ProgressView().controlSize(.small) }
+            }.foregroundStyle(.secondary).frame(minHeight: 44)
         }
     }
 
@@ -328,6 +373,8 @@ private func status(_ code: String) -> LocalizedStringKey {
 
 private struct RigCalls: View {
     let calls: [Fields]
+    let people: RigPeople
+    let edit: (RigIdentity) -> Void
     let writing: Bool
     let action: (String, Fields) -> Void
     @State private var expanded = true
@@ -338,8 +385,18 @@ private struct RigCalls: View {
                 let phase = call.string("status")
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        AgentIcon(tool: call.string("tool"), size: 22)
-                        Text(verbatim: call.string("tool")).font(.subheadline.bold())
+                        let person = people[call.string("tool")]
+                        Button { edit(person) } label: {
+                            HStack(spacing: 8) {
+                                RigPortrait(person: person, size: 36, phase: phase)
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: person.label).font(.subheadline.bold()).lineLimit(1)
+                                    if !person.bio.isEmpty {
+                                        Text(verbatim: person.bio).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
                         Spacer()
                         Text(status(phase)).font(.caption).foregroundStyle(SidekickStyle.accent)
                     }

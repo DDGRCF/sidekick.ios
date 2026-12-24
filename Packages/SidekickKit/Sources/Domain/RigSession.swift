@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// 对话重置后同一进程可能指向另一段历史。移交回执和打开会话都需核对身份。
 struct RigSession {
@@ -29,14 +30,80 @@ struct RigMention {
     let prefix: String
     let choices: [String]
 
-    init?(_ draft: String, tools: [String]) {
+    init?(_ draft: String, tools: [String], alias: (String) -> String = { $0 }) {
         guard let at = draft.lastIndex(where: { $0 == "@" || $0 == "＠" }) else { return nil }
         let before = draft[..<at]
         if let c = before.last, c.isASCII, c.isLetter || c.isNumber || "._+-".contains(c) { return nil }
         let query = String(draft[draft.index(after: at)...])
         guard !query.contains(where: \.isWhitespace) else { return nil }
         prefix = String(before)
-        choices = tools.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }
+        choices = tools.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) || alias($0).localizedCaseInsensitiveContains(query) }
         guard !choices.isEmpty else { return nil }
+    }
+}
+
+struct RigIdentity: Identifiable, Codable, Equatable {
+    let tool: String
+    var portrait: Int
+    var name: String
+    var bio = ""
+
+    var id: String { tool }
+    var label: String { name.lowercased() == tool.lowercased() ? name : name + " · " + tool }
+
+    init(_ tool: String) {
+        self.tool = tool
+        name = tool.prefix(1).uppercased() + tool.dropFirst()
+        switch tool.lowercased() {
+        case "rig": portrait = 0
+        case "pi": portrait = 1
+        case "codex": portrait = 2
+        case "claude": portrait = 3
+        case "omp": portrait = 4
+        case "opencode": portrait = 5
+        case "devin": portrait = 6
+        case "grok": portrait = 7
+        case "agy", "antigravity": portrait = 8
+        default: portrait = 1 + tool.utf8.reduce(0) { ($0 + Int($1)) % 8 }
+        }
+    }
+
+    static func pose(_ phase: String, beat: Int) -> Int {
+        switch phase {
+        case "done", "finished": 1
+        case "working", "starting", "summarizing": (28...32).contains(beat) ? 0 : 2
+        case "thinking": (13...30).contains(beat) ? 2 : 0
+        case "idle": beat == 32 ? 1 : 0
+        default: 0
+        }
+    }
+}
+
+@Observable @MainActor final class RigPeople {
+    private let defaults: UserDefaults
+    private let key: String
+    private var values: [String: RigIdentity]
+
+    init(station: String, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        key = "rig.profiles." + station
+        let data = defaults.data(forKey: "rig.profiles." + station) ?? Data()
+        values = (try? JSONDecoder().decode([String: RigIdentity].self, from: data)) ?? [:]
+    }
+
+    subscript(tool: String) -> RigIdentity {
+        guard let value = values[tool], value.tool == tool, (0...8).contains(value.portrait) else {
+            return RigIdentity(tool)
+        }
+        return value
+    }
+
+    func save(_ profile: RigIdentity) {
+        var next = profile
+        next.name = next.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        next.bio = next.bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !next.name.isEmpty, (0...8).contains(next.portrait) else { return }
+        values[profile.tool] = next
+        defaults.set(try? JSONEncoder().encode(values), forKey: key)
     }
 }

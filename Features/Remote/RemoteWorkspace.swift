@@ -6,6 +6,7 @@ import CryptoKit
 final class RemoteWorkspace: Identifiable {
     let account: AccountModel
     let station: Station
+    let rigPeople: RigPeople
     private(set) var link: (any ChatChannel)?
     private var stopChannel: (() -> Void)?
     var tools: [String] = []
@@ -52,6 +53,7 @@ final class RemoteWorkspace: Identifiable {
     init(account: AccountModel, station: Station) {
         self.account = account
         self.station = station
+        rigPeople = RigPeople(station: station.id)
     }
 
     #if DEBUG

@@ -109,7 +109,9 @@ struct RemoteWorkspaceView: View {
                 }
                 if space.capabilities.contains("rig_v1") && !space.folders.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { showingRig = true } label: { Text(verbatim: "Rig") }
+                        Button { showingRig = true } label: {
+                            RigPortrait(person: space.rigPeople["Rig"], size: 29)
+                        }.accessibilityLabel(Text(verbatim: space.rigPeople["Rig"].label))
                             .disabled(space.link == nil)
                     }
                 }

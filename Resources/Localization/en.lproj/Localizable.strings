@@ -438,7 +438,7 @@
 
 // Rig
 "rig.hint" = "Message or @ an agent";
-"rig.intro" = "Tell Rig your goal. It can delegate to agents on this workstation and summarize their results.";
+"rig.intro" = "Tell me your goal. I can delegate to your team and summarize the results.";
 "rig.auto" = "Auto";
 "rig.solo" = "Solo";
 "rig.new" = "New topic";
@@ -456,8 +456,8 @@
 "rig.close" = "Close";
 "rig.done" = "Completed";
 "rig.working" = "Running";
-"rig.thinking" = "Rig is thinking";
-"rig.summarizing" = "Rig is summarizing";
+"rig.thinking" = "Thinking";
+"rig.summarizing" = "Summarizing";
 "rig.approval" = "Approval needed";
 "rig.question" = "Input needed";
 "rig.independent" = "Independent";
@@ -478,3 +478,13 @@
 "rig.actions" = "More actions";
 "rig.role" = "You";
 "rig.candidate" = "Suggested memory";
+"rig.edit" = "Edit profile";
+"rig.nickname" = "Name";
+"rig.bio" = "Short bio";
+"rig.avatar" = "Portrait %1$d";
+"rig.local" = "Only on this device. Model settings, permissions and assignments stay the same.";
+"rig.team" = "Team";
+"rig.reset" = "Reset";
+"rig.apply" = "Save profile";
+"rig.preview" = "Preview working";
+"rig.rest" = "Preview idle";
