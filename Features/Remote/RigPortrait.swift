@@ -75,10 +75,14 @@ struct RigPortrait: View {
     @State private var elapsed = 0
 
     var body: some View {
-        let freeze = reduced || scene != .active
+        let bunny = person.portrait == RigIdentity.riveBunny
+        let freeze = reduced || scene != .active || bunny
         let sample = MotionBook.shared.sample(phase, elapsedMs: elapsed, reduced: freeze)
         Group {
-            if person.portrait == 9 {
+            if bunny {
+                let action = phase == "blink" ? phase : MotionBook.shared.action(phase)
+                RiveBunny(action: reduced || scene != .active ? "still" : action)
+            } else if person.portrait == 9 {
                 PixelBot(frame: sample, size: size)
             } else if let picture = RigTiles.image(slot: person.portrait, pose: sample.pose) {
                 Image(uiImage: picture).renderingMode(.original).resizable().scaleEffect(1.11)
@@ -117,11 +121,20 @@ struct RigWelcome: View {
     let people: RigPeople
     let tools: [String]
     let edit: (RigIdentity) -> Void
+    @State private var greeting = true
     var body: some View {
         let host = people["Rig"]
         VStack(spacing: 8) {
             Button { edit(host) } label: {
-                RigPortrait(person: host, size: 86, phase: "idle")
+                RigPortrait(person: host, size: 86,
+                            phase: greeting && host.portrait == RigIdentity.riveBunny ? "wave" : "idle")
+                    .task(id: host.portrait) {
+                        greeting = host.portrait == RigIdentity.riveBunny
+                        guard greeting else { return }
+                        do { try await Task.sleep(for: .milliseconds(1250)) }
+                        catch { return }
+                        greeting = false
+                    }
                     .padding(9).background(SidekickStyle.accent.opacity(0.07), in: Circle())
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "pencil").font(.footnote.bold()).foregroundStyle(.white)
@@ -154,6 +167,18 @@ struct RigWelcome: View {
 struct RigIdentityEditor: View {
     let people: RigPeople
     @State var profile: RigIdentity
+    private var actions: [String] {
+        (profile.portrait == RigIdentity.riveBunny ? ["blink"] : []) + MotionBook.shared.actions
+    }
+
+    private func avatarLabel(_ index: Int) -> String {
+        switch index {
+        case RigIdentity.riveBunny: NSLocalizedString("rig.rive", comment: "")
+        case 9: NSLocalizedString("rig.pixel", comment: "")
+        default: String(format: NSLocalizedString("rig.avatar", comment: ""), index + 1)
+        }
+    }
+
     @State private var preview = "idle"
     @State private var play = 0
     @Environment(\.dismiss) private var dismiss
@@ -164,7 +189,7 @@ struct RigIdentityEditor: View {
                 VStack(spacing: 12) {
                     RigPortrait(person: profile, size: 82, phase: preview).id(play)
                     Menu {
-                        ForEach(MotionBook.shared.actions, id: \.self) { action in
+                        ForEach(actions, id: \.self) { action in
                             Button { preview = action; play += 1 } label: {
                                 Text(LocalizedStringKey("rig." + action))
                             }
@@ -178,8 +203,12 @@ struct RigIdentityEditor: View {
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach([0, 9, 1, 2, 3, 4, 5, 6, 7, 8], id: \.self) { i in
-                                Button { profile.portrait = i; play += 1 } label: {
+                            ForEach([RigIdentity.riveBunny, 0, 9, 1, 2, 3, 4, 5, 6, 7, 8], id: \.self) { i in
+                                Button {
+                                    if i != RigIdentity.riveBunny && preview == "blink" { preview = "idle" }
+                                    profile.portrait = i
+                                    play += 1
+                                } label: {
                                     RigPortrait(person: choice(i), size: 50)
                                         .overlay(alignment: .bottomTrailing) {
                                             if profile.portrait == i {
@@ -188,7 +217,7 @@ struct RigIdentityEditor: View {
                                             }
                                         }
                                 }
-                                .accessibilityLabel(Text(verbatim: i == 9 ? NSLocalizedString("rig.pixel", comment: "") : String(format: NSLocalizedString("rig.avatar", comment: ""), i + 1)))
+                                .accessibilityLabel(Text(verbatim: avatarLabel(i)))
                                 .accessibilityAddTraits(profile.portrait == i ? .isSelected : [])
                             }
                         }.padding(.vertical, 6)

@@ -22,6 +22,7 @@ struct RigWorkspaceView: View {
                 Text("rig.error")
             }
         }
+        .modifier(RigBunnyProvider())
     }
 }
 
@@ -34,12 +35,14 @@ private struct RigConversation: View {
     let select: (String) -> Void
     @State private var editing: RigIdentity?
     private var host: RigIdentity { people["Rig"] }
+    @State private var settled = false
     private var hostPhase: String {
         if failure || !data.string("notice").isEmpty { return "still" }
         if data.string("phase") == "working", !data.rows("calls").contains(where: {
             $0.string("turn_id") == data.string("turn_id") && $0.string("status") != "starting"
         }) { return "dispatch" }
         if !idle { return data.string("phase") }
+        if host.portrait == RigIdentity.riveBunny && settled { return "idle" }
         return lines.last?.string("role") == "assistant" ? "done" : "idle"
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -91,6 +94,14 @@ private struct RigConversation: View {
         .frame(maxWidth: SidekickStyle.readingWidth).frame(maxWidth: .infinity)
         .background(SidekickStyle.paper)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(data.string("turn_id"))-\(idle)") {
+            settled = false
+            guard idle else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(1250))
+                settled = true
+            } catch { return }
+        }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 7) {

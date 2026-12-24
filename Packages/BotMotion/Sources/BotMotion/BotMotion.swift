@@ -55,9 +55,14 @@ public struct MotionBook: Decodable, Sendable {
          "done", "failed", "stopped", "independent"].filter { clips[$0] != nil }
     }
 
+    public func action(_ phase: String) -> String {
+        let key = aliases[phase] ?? phase
+        return clips[key] == nil ? "still" : key
+    }
+
     public func sample(_ phase: String, elapsedMs: Int, reduced: Bool = false) -> MotionFrame {
         let ms = max(0, elapsedMs)
-        guard let clip = clips[aliases[phase] ?? phase] ?? clips["still"],
+        guard let clip = clips[action(phase)],
               let end = clip.frames.last?.first else { return Self.still }
         let loop = clip.loop == true && end > 0
         let t = reduced ? (loop ? 0 : end) : (loop ? ms % end : min(ms, end))

@@ -44,6 +44,7 @@ struct RigMention {
 
 struct RigIdentity: Identifiable, Codable, Equatable {
     let tool: String
+    static let riveBunny = 10
     var portrait: Int
     var name: String
     var bio = ""
@@ -55,7 +56,7 @@ struct RigIdentity: Identifiable, Codable, Equatable {
         self.tool = tool
         name = tool.prefix(1).uppercased() + tool.dropFirst()
         switch tool.lowercased() {
-        case "rig": portrait = 0
+        case "rig": portrait = Self.riveBunny
         case "pi": portrait = 1
         case "codex": portrait = 2
         case "claude": portrait = 3
@@ -83,7 +84,7 @@ struct RigIdentity: Identifiable, Codable, Equatable {
     }
 
     subscript(tool: String) -> RigIdentity {
-        guard let value = values[tool], value.tool == tool, (0...9).contains(value.portrait) else {
+        guard let value = values[tool], value.tool == tool, (0...RigIdentity.riveBunny).contains(value.portrait) else {
             return RigIdentity(tool)
         }
         return value
@@ -93,7 +94,7 @@ struct RigIdentity: Identifiable, Codable, Equatable {
         var next = profile
         next.name = next.name.trimmingCharacters(in: .whitespacesAndNewlines)
         next.bio = next.bio.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !next.name.isEmpty, (0...9).contains(next.portrait) else { return }
+        guard !next.name.isEmpty, (0...RigIdentity.riveBunny).contains(next.portrait) else { return }
         values[profile.tool] = next
         defaults.set(try? JSONEncoder().encode(values), forKey: key)
     }

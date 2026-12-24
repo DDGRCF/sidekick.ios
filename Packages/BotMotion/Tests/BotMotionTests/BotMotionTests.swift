@@ -5,6 +5,9 @@ final class BotMotionTests: XCTestCase {
     func testClipsAndLayers() {
         let book = MotionBook.shared
         XCTAssertEqual(book.actions.count, 12)
+        XCTAssertEqual(book.action("starting"), "dispatch")
+        XCTAssertEqual(book.action("finished"), "done")
+        XCTAssertEqual(book.action("unknown"), "still")
         XCTAssertEqual(book.actions.count + 1, book.clips.count)
         for rows in book.sprites.values {
             for line in rows {

@@ -490,4 +490,6 @@
 "rig.idle" = "待机";
 "rig.wave" = "招手";
 "rig.dispatch" = "派工";
+"rig.rive" = "Rive 机器兔";
+"rig.blink" = "眨眼";
 "rig.pixel" = "像素机器人";

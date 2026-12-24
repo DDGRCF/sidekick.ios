@@ -490,4 +490,6 @@
 "rig.idle" = "Idle";
 "rig.wave" = "Wave";
 "rig.dispatch" = "Delegate";
+"rig.rive" = "Rive bunny";
+"rig.blink" = "Blink";
 "rig.pixel" = "Pixel bot";
