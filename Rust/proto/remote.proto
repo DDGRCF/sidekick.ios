@@ -111,6 +111,7 @@ message RigRequest {
   string skill = 10; // Optional project skill for this auto-mode send only.
   RigPlan plan = 11; // schedule, pause, resume, cancel. tasks lists recent runs and plans.
   string task_key = 12; // locate by opaque notification key.
+  string model_id = 13; // select_model only. Must match a local catalog id.
 }
 
 message RigPlan {
@@ -187,6 +188,8 @@ message RigResponse {
   RigAlert alert = 17; // Unsolicited, no paths or content.
   string task_cwd = 18; // locate only.
   string current_key = 19;
+  repeated ModelOption models = 20; // Idle state only. No credentials or endpoints.
+  string model_id = 21; // Workspace selection, including unavailable models.
 }
 
 // Sent by both sides right after the encrypted channel is established.
