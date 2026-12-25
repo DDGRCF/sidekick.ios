@@ -39,4 +39,34 @@ final class BotMotionTests: XCTestCase {
         XCTAssertEqual(book.sample("starting", elapsedMs: 310), book.sample("dispatch", elapsedMs: 310))
         XCTAssertEqual(book.sample("unknown", elapsedMs: 10), book.sample("still", elapsedMs: 0))
     }
+
+    func testPixelStackRenders9SpeciesAnd40Actions() {
+        XCTAssertEqual(PixelStack.resolution, 96)
+        XCTAssertEqual(PixelStack.characters.count, 9)
+        XCTAssertEqual(PixelStack.actions.count, 40)
+        XCTAssertEqual(PixelStack.defaultSlot(for: "pi"), 5)
+        XCTAssertEqual(PixelStack.defaultSlot(for: "codex"), 4)
+        XCTAssertEqual(PixelStack.defaultSlot(for: "claude"), 3)
+        XCTAssertEqual(PixelStack.defaultSlot(for: "agy"), 1)
+        var out = Array(repeating: UInt32(0), count: PixelStack.resolution * PixelStack.resolution)
+        var mask = Array(repeating: false, count: PixelStack.resolution * PixelStack.resolution)
+        for ch in PixelStack.characters {
+            for angle: Float in [0, 0.78, 1.92, 3.14] {
+                PixelStack.render(character: ch, pose: StackPose(yaw: angle, mood: "idle"), out: &out, maskScratch: &mask)
+                XCTAssertGreaterThan(out.filter { $0 != 0 }.count, 1200)
+            }
+        }
+        for act in PixelStack.actions {
+            XCTAssertEqual(PixelStack.resolveAction(act), act)
+            let p = PixelStack.pose(act, elapsedMs: 450)
+            PixelStack.render(character: PixelStack.character(slot: 0), pose: p, out: &out, maskScratch: &mask)
+            XCTAssertGreaterThan(out.filter { $0 != 0 }.count, 1100, "\(act) rendered too few pixels")
+        }
+        XCTAssertEqual(PixelStack.pose("angry", elapsedMs: 200).fxMark, "anger")
+        XCTAssertTrue(PixelStack.pose("angry", elapsedMs: 200).angryEyes)
+        XCTAssertTrue(PixelStack.pose("cry", elapsedMs: 200).cryEyes)
+        XCTAssertTrue(PixelStack.pose("love", elapsedMs: 200).loveEyes)
+        XCTAssertEqual(PixelStack.pose("coffee", elapsedMs: 200).fxMark, "cup")
+        XCTAssertEqual(PixelStack.pose("celebrate", elapsedMs: 200).fxMark, "confetti")
+    }
 }

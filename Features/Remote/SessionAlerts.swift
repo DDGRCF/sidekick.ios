@@ -73,11 +73,17 @@ struct AlertPreferences: View {
     private var lastUpdate = Date.distantPast
     private let key = UUID().uuidString
     private let tool: String
+    private let stationId: String
+    private let convId: String
+    private let sid: String
     private let center = UNUserNotificationCenter.current()
 
-    init(tool: String) {
+    init(tool: String, stationId: String = "", convId: String = "", sid: String = "") {
         let supported = ["codex", "claude", "pi", "opencode", "openai", "devin", "grok", "omp", "antigravity", "agy"]
         self.tool = supported.contains(tool.lowercased()) ? tool : "Docklet"
+        self.stationId = stationId
+        self.convId = convId
+        self.sid = sid
     }
 
     func refresh(_ chat: RemoteChat) {
@@ -135,10 +141,28 @@ struct AlertPreferences: View {
     private func notify(_ phase: SessionSignal) {
         guard UserDefaults.standard.bool(forKey: "session.alerts") else { return }
         let content = UNMutableNotificationContent()
-        content.title = tool
+        let custom = stationId.isEmpty ? nil : AgentIdentities.lookup(stationId: stationId, convId: convId, sid: sid, tool: tool)
+        content.title = custom?.name ?? tool
         content.body = phase.label
         content.threadIdentifier = key
         if phase.pending { content.sound = .default }
+        if let custom {
+            let mood = switch phase {
+            case .finished: "done"
+            case .failed: "failed"
+            case .working: "working"
+            case .approval: "approval"
+            case .question: "question"
+            default: "idle"
+            }
+            if let png = PixelImageRenderer.notificationPNG(slot: custom.portrait, mood: mood) {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("docklet-avatar-\(UUID().uuidString).png")
+                if (try? png.write(to: url, options: .atomic)) != nil,
+                   let attachment = try? UNNotificationAttachment(identifier: "avatar", url: url, options: nil) {
+                    content.attachments = [attachment]
+                }
+            }
+        }
         center.add(UNNotificationRequest(identifier: key, content: content, trigger: nil), withCompletionHandler: nil)
     }
 

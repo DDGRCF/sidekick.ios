@@ -15,6 +15,9 @@ struct ConversationView: View {
     @State private var query = ""
     @State private var position = 0
     @State private var hits: [String] = []
+    @State private var avatarController = AgentAvatarController()
+    @State private var editingAvatar = false
+    @State private var lastStreamLen = 0
     @FocusState private var editing: Bool
 
     init(session: DemoSession) {
@@ -50,6 +53,33 @@ struct ConversationView: View {
         return NSLocalizedString("本地演示", comment: "")
     }
 
+    private var avatarKey: String {
+        guard let remote, let space else { return "" }
+        let conv = remote.conversation.isEmpty ? space.conversationID(remote.entry) : remote.conversation
+        return conv.isEmpty ? remote.entry.sessionID : conv
+    }
+
+    private var customAvatar: AgentIdentity? {
+        guard let remote, let space, !avatarKey.isEmpty else { return nil }
+        return space.avatars.getOrNull(avatarKey, tool: remote.entry.tool)
+    }
+
+    private var headerAvatarPhase: String {
+        guard let remote else { return "idle" }
+        if remote.closed { return "stopped" }
+        if !remote.connected { return "dispatch" }
+        if let req = remote.requests.first {
+            return req.number("kind") == 1 ? "approval" : "question"
+        }
+        let streaming = remote.timeline.streaming
+        if streaming.flag("active") && !streaming.string("thinking").isEmpty && streaming.string("text").isEmpty {
+            return "thinking"
+        }
+        if remote.running { return "working" }
+        if remote.taskFailed { return "failed" }
+        return "idle"
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -68,7 +98,7 @@ struct ConversationView: View {
                             .id(message.id)
                     }
                     if let remote {
-                        StreamingReply(chat: remote)
+                        StreamingReply(chat: remote, avatar: customAvatar)
                         Color.clear.frame(height: 1).id("tail")
                             .onScrollVisibilityChange { follow = $0 }
                     }
@@ -84,6 +114,32 @@ struct ConversationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .background(SidekickStyle.paper)
             .toolbar {
+                if let remote, let space, !avatarKey.isEmpty {
+                    ToolbarItem(placement: .principal) {
+                        Button {
+                            if customAvatar != nil {
+                                let dizzy = avatarController.tap()
+                                if dizzy { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+                                else { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                            }
+                            editingAvatar = true
+                        } label: {
+                            HStack(spacing: 7) {
+                                if let customAvatar {
+                                    AgentAvatar(identity: customAvatar, size: 28, phase: headerAvatarPhase, controller: avatarController)
+                                } else {
+                                    AgentIcon(tool: remote.entry.tool, size: 20)
+                                }
+                                Text(verbatim: navigationTitle)
+                                    .font(.headline).lineLimit(1).truncationMode(.tail)
+                                    .foregroundStyle(.primary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: navigationTitle))
+                        .accessibilityHint("avatar.sheet_title")
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("搜索消息", systemImage: "magnifyingglass") {
                         editing = false
@@ -110,6 +166,11 @@ struct ConversationView: View {
                         .inspectorColumnWidth(min: 290, ideal: 340, max: 440)
                 }
             }
+            .sheet(isPresented: $editingAvatar) {
+                if let remote, let space, !avatarKey.isEmpty {
+                    AgentAvatarEditor(store: space.avatars, sessionKey: avatarKey, tool: remote.entry.tool)
+                }
+            }
             .onChange(of: remote?.canWrite) { _, writable in
                 if writable != true { inspecting = false }
             }
@@ -134,7 +195,7 @@ struct ConversationView: View {
                             .glassEffect()
                             .accessibilityIdentifier("jumpToLatest")
                         }
-                        RemoteComposer(chat: remote, space: space, editing: $editing) { id in
+                        RemoteComposer(chat: remote, space: space, editing: $editing, avatarController: avatarController) { id in
                             editing = false
                             proxy.scrollTo(id, anchor: .top)
                         }
@@ -160,6 +221,11 @@ struct ConversationView: View {
             }
             .onChange(of: remote?.timeline.streaming.number("revision")) { _, _ in
                 if follow && !searching { proxy.scrollTo("tail", anchor: .bottom) }
+                let len = (remote?.timeline.streaming.string("text").count ?? 0) + (remote?.timeline.streaming.string("thinking").count ?? 0)
+                if len > lastStreamLen {
+                    avatarController.onStreamChunk(chars: len - lastStreamLen)
+                }
+                lastStreamLen = len
             }
             .onChange(of: currentHit) { _, id in
                 if let id { proxy.scrollTo(id, anchor: .top) }
@@ -176,8 +242,9 @@ struct ConversationView: View {
             if !user {
                 HStack(spacing: 8) {
                     if message.role == .assistant {
-                        if let tool = remote?.entry.tool ?? offline?.tool { AgentIcon(tool: tool, size: 24) }
-                        else { DockletMark(size: 24) }
+                        if let tool = remote?.entry.tool ?? offline?.tool {
+                            AgentIconOrAvatar(tool: tool, identity: customAvatar, iconSize: 24, avatarSize: 26, phase: "idle")
+                        } else { DockletMark(size: 24) }
                     }
                     Text(author(message.role)).font(.subheadline.weight(.semibold))
                     Spacer()
@@ -214,7 +281,7 @@ struct ConversationView: View {
     private func author(_ role: ChatMessage.Role) -> String {
         switch role {
         case .user: NSLocalizedString("我", comment: "")
-        case .assistant: remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Docklet" : NSLocalizedString("回复", comment: ""))
+        case .assistant: customAvatar?.name ?? remote?.entry.tool ?? offline?.tool ?? (offline == nil ? "Docklet" : NSLocalizedString("回复", comment: ""))
         case .system: NSLocalizedString("系统", comment: "")
         case .tool: NSLocalizedString("工具", comment: "")
         }

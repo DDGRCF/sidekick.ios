@@ -4,9 +4,6 @@ options:
   deploymentTarget:
     iOS: "26.0"
 packages:
-  RiveRuntime:
-    url: https://github.com/rive-app/rive-ios.git
-    exactVersion: "6.32.1"
   BotMotion:
     path: Packages/BotMotion
   SwiftTerm:
@@ -32,7 +29,6 @@ targets:
         NSSupportsLiveActivities: true
         NSLocalNetworkUsageDescription: "与已配对的工作站直接传输共享画面和获准的键鼠输入。"
     dependencies:
-      - package: RiveRuntime
       - package: BotMotion
       - package: SwiftTerm
       - package: WebRTC

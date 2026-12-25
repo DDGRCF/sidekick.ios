@@ -8,7 +8,6 @@ struct RemoteWorkspaceView: View {
     @State private var query = ""
     @State private var selectedGroup: HistoryGroup?
     @State private var creating = false
-    @State private var showingRig = false
     @State private var column: NavigationSplitViewColumn = .sidebar
     @AppStorage("remote.stars") private var stars = DemoSessionIDs()
     @AppStorage("remote.archive") private var archive = DemoSessionIDs()
@@ -107,28 +106,12 @@ struct RemoteWorkspaceView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("断开工作站", systemImage: "xmark") { dismiss() }
                 }
-                if space.capabilities.contains("rig_v1") && !space.folders.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showingRig = true } label: {
-                            RigPortrait(person: space.rigPeople["Rig"], size: 29)
-                        }.accessibilityLabel(Text(verbatim: space.rigPeople["Rig"].label))
-                            .disabled(space.link == nil)
-                    }
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("新建会话", systemImage: "square.and.pencil") { creating = true }
                         .disabled(space.link == nil)
                 }
             }
             .sheet(item: $selectedGroup) { group in relatedSheet(group) }
-            .sheet(isPresented: $showingRig, onDismiss: {
-                Task { await space.refresh() }
-            }) {
-                RigWorkspaceView(space: space) { entry in
-                    showingRig = false
-                    open(entry)
-                }
-            }
             .sheet(isPresented: $creating) { NewSession(space: space) }
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 410)
         } detail: {
@@ -228,9 +211,19 @@ private struct WorkspaceEntry: View {
         let pinned = stars.contains(key)
         let archived = archive.contains(key)
         let id = space.conversationID(item)
+        let resolvedActivity = space.activity(item, fallback: activity)
+        let avatarPhase = switch resolvedActivity {
+        case 2: "working"
+        case 3: "approval"
+        case 4: "question"
+        case 5: "failed"
+        default: "idle"
+        }
         return SessionEntryRow(entry: item, title: space.displayTitle(item), source: source,
-                               activity: space.activity(item, fallback: activity),
+                               activity: resolvedActivity,
                                selected: space.chat?.entry.id == item.id, relatedCount: relatedCount,
+                               avatar: space.avatars.getOrNull(space.avatarKey(item), tool: item.tool),
+                               avatarPhase: avatarPhase,
                                openRelated: openRelated,
                                open: open)
         .disabled(space.link == nil)

@@ -7,6 +7,8 @@ struct SessionEntryRow: View {
     var activity = 0
     var selected = false
     var relatedCount = 0
+    var avatar: AgentIdentity? = nil
+    var avatarPhase: String = "idle"
     var openRelated: (() -> Void)?
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
@@ -19,7 +21,8 @@ struct SessionEntryRow: View {
         HStack(spacing: 8) {
             Button(action: open) {
                 HStack(spacing: 10) {
-                    AgentIcon(tool: entry.tool).frame(width: 24)
+                    AgentIconOrAvatar(tool: entry.tool, identity: avatar, iconSize: 22, avatarSize: 28, phase: avatarPhase)
+                        .frame(width: avatar == nil ? 24 : 28)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 5) {
                             Text(verbatim: title).font(.headline)

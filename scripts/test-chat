@@ -24,7 +24,4 @@ xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
     Shared/SessionSignal.swift Packages/SidekickKit/Sources/{Domain/FrameFields,Session/ChatChannel,Session/DesktopSession}.swift \
     Tests/DesktopContract.swift -o build/desktop-contract
 build/desktop-contract
-xcrun --sdk macosx swiftc -swift-version 6 -parse-as-library \
-    Packages/SidekickKit/Sources/Domain/{FrameFields,RemoteEntry,RigSession}.swift Tests/RigContract.swift -o build/rig-contract
-build/rig-contract
 xcrun swift test --package-path Packages/BotMotion --jobs 1

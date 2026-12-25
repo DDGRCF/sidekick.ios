@@ -6,7 +6,7 @@ import CryptoKit
 final class RemoteWorkspace: Identifiable {
     let account: AccountModel
     let station: Station
-    let rigPeople: RigPeople
+    let avatars: AgentIdentities
     private(set) var link: (any ChatChannel)?
     private var stopChannel: (() -> Void)?
     var tools: [String] = []
@@ -53,7 +53,7 @@ final class RemoteWorkspace: Identifiable {
     init(account: AccountModel, station: Station) {
         self.account = account
         self.station = station
-        rigPeople = RigPeople(station: station.id)
+        avatars = AgentIdentities(stationId: station.id)
     }
 
     #if DEBUG
@@ -165,7 +165,8 @@ final class RemoteWorkspace: Identifiable {
             next.saveDownload = { [station] item in try library.saveDownload(item, station: station.id) }
         }
         if !item.sessionID.isEmpty && !item.terminal && account.session != nil {
-            let alerts = SessionAlerts(tool: item.tool)
+            let alerts = SessionAlerts(tool: item.tool, stationId: station.id,
+                                       convId: item.conversation, sid: item.sessionID)
             next.stateChanged = { alerts.refresh($0) }
         }
         if !item.sessionID.isEmpty {
@@ -289,6 +290,11 @@ final class RemoteWorkspace: Identifiable {
             return chat.conversation
         }
         return item.conversation
+    }
+
+    func avatarKey(_ item: RemoteEntry) -> String {
+        let conv = conversationID(item)
+        return conv.isEmpty ? item.sessionID : conv
     }
 
     func storageKey(_ item: RemoteEntry, forCopy: Bool = false) -> String {

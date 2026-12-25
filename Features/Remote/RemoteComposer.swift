@@ -24,14 +24,15 @@ struct TranscriptHeader: View {
 
 struct StreamingReply: View {
     let chat: RemoteChat
+    var avatar: AgentIdentity? = nil
 
     var body: some View {
         let value = chat.timeline.streaming
         if chat.running && !chat.closed {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    AgentIcon(tool: chat.entry.tool, size: 22)
-                    Text(verbatim: chat.options.modelID.isEmpty ? chat.entry.tool : chat.options.modelTitle)
+                    AgentIconOrAvatar(tool: chat.entry.tool, identity: avatar, iconSize: 22, avatarSize: 24, phase: "working")
+                    Text(verbatim: avatar?.name ?? (chat.options.modelID.isEmpty ? chat.entry.tool : chat.options.modelTitle))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     ProgressView().controlSize(.small)
                     Text(value.string("status").isEmpty ? NSLocalizedString("处理中", comment: "") : value.string("status"))
@@ -148,6 +149,7 @@ struct RemoteComposer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let space: RemoteWorkspace
     let editing: FocusState<Bool>.Binding
+    var avatarController: AgentAvatarController? = nil
     let jump: (String) -> Void
     @State private var importing = false
     @State private var photos = false
@@ -344,6 +346,9 @@ struct RemoteComposer: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { editing.wrappedValue = true }
+                    .onChange(of: chat.draft) { oldValue, newValue in
+                        avatarController?.onType(delta: newValue.count - oldValue.count, text: newValue, cursor: newValue.count)
+                    }
                 if !expanded { sendButton }
             }
             if expanded {
@@ -400,7 +405,10 @@ struct RemoteComposer: View {
             }.labelStyle(.iconOnly).buttonStyle(MessageButtonStyle())
         } else {
             let ready = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ComposerSendButton(ready: ready) { chat.send() }.accessibilityIdentifier("remoteSend")
+            ComposerSendButton(ready: ready) {
+                avatarController?.onSend()
+                chat.send()
+            }.accessibilityIdentifier("remoteSend")
         }
     }
 
